@@ -138,3 +138,11 @@ test('binding rules override a mismatched auction quote and saved orders cannot 
   assert.equal(result.operations.some(op=>op.type==='list'),false);
   assert.match(result.warnings.join(' '),/stay with the crafter/);
 });
+
+test('blank actual time is assigned by the desktop transaction, explicit local time uses the selected timezone',async()=>{
+  const {actualCompletion}=await import('../public/factory/operations/display.js');
+  const data=new FormData();data.set('quantity','2');data.set('at','');
+  assert.deepEqual(actualCompletion(data,'Europe/Amsterdam'),{actualQuantity:2});
+  data.set('at','2026-07-26T14:30');data.set('cash','0');
+  assert.deepEqual(actualCompletion(data,'Europe/Amsterdam'),{actualQuantity:2,actualCash:0,at:'2026-07-26T12:30:00.000Z'});
+});

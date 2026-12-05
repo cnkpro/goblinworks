@@ -33,4 +33,4 @@ Baseline audit started from 1.1.0-alpha.4. This document records the changes and
 - Approve saved chains, reserve stock and per-character capital, and confirm actual purchasing, crafting, transfer and listing steps. Reprice an order against its original quote. The app preserves confirmed activity when an order is cancelled.
 - Configure weekly play hours, time zone, unavailable dates, session length and transfer delays. Today, Upcoming and Timeline share one schedule. The cooldown portfolio shows shared groups, per-action recovery and available alternatives.
 - Review explainable recommendations with demand, inventory exposure, freshness and spending limits. A linked player can read a compact ready list in game using `/goblinworks tasks`.
-- Profile schema 4 imports the earlier schemas. The app and addon package is `1.3.0-alpha.3`. [Tutorial](docs/TUTORIAL.md) · [Implementation report](docs/OPERATIONS_REPORT.md)
+- Profile schema 4 imports the earlier schemas. The app and addon package is `1.3.0-alpha.4`. [Tutorial](docs/TUTORIAL.md) · [Implementation report](docs/OPERATIONS_REPORT.md)

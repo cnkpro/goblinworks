@@ -41,6 +41,13 @@ export function localInstant(value,zone){
   if(possibilities.length!==1)throw new Error('Choose a different minute. This local time is skipped or repeated by the timezone change.');
   return new Date(possibilities[0]).toISOString();
 }
+export function actualCompletion(data,zone){
+  const values={actualQuantity:Number(data.get('quantity'))};
+  // The main process stamps "now" inside the same transaction that checks it.
+  if(data.get('at'))values.at=localInstant(data.get('at'),zone);
+  if(data.has('cash'))values.actualCash=Number(data.get('cash'));
+  return values;
+}
 export function lookup(doc,catalog){
   const people=new Map(doc.characters.map(c=>[c.id,characterLabel(c)]));
   const recipes=new Map([...(catalog?.recipes||[]),...(catalog?.actions||[])].map(r=>[r.id,r]));

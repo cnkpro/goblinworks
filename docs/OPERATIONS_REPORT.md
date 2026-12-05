@@ -4,7 +4,7 @@
 
 The baseline was public Alpha 1.3, tag `v1.3.0-alpha.1`. Its later documentation commit `a3b5079` had the same application code. The baseline supported a compact planner, character profiles, learned recipe IDs, market-scoped warehouse lots and physical stock holds. It passed 97 Node tests with one platform skip on an Apple silicon Mac, two Lua suites and the Electron application smoke.
 
-Internal Alpha 1.4 is packaged as `1.3.0-alpha.2`, and internal Alpha 1.5 as `1.3.0-alpha.3`. Both packages contain the standalone desktop app and WoW addon. The version bridge preserves previously published tags and enables the later official 1.0 launch. [Release procedure](RELEASE_TRAINS.md)
+Internal Alpha 1.4 is packaged as `1.3.0-alpha.2`, and internal Alpha 1.5 as `1.3.0-alpha.4`. Both packages contain the standalone desktop app and WoW addon. The version bridge preserves previously published tags and enables the later official 1.0 launch. [Release procedure](RELEASE_TRAINS.md)
 
 ## Alpha 1.4 manufacturing
 
@@ -66,4 +66,6 @@ The public profession provider returned 2,494 source rows at the final source ch
 
 ## Alpha 1.5 test results
 
-The final local gate passed 132 Node checks with one Windows-only skip, both Lua suites and the desktop Electron smoke. A separate Apple silicon packaged smoke and disposable native archive replacement both succeeded. The native UI exercised a saved proposal, explicit approval, cooldown observation, session checklist, repricing, manufacture, listing and deep-linked reopening. The order journey verified stock and case-specific cooldown reconciliation after actual completions and application restart. The Operations views also received a 375-pixel viewport check. These tests used disposable profiles and synthetic prices. [Native release workflow](https://github.com/cnkpro/goblinworks/actions/workflows/release.yml)
+The final local gate passed 133 Node checks with one Windows-only skip, both Lua suites and the desktop Electron smoke. A separate Apple silicon packaged smoke and disposable native archive replacement both succeeded. The native UI exercised a saved proposal, explicit approval, cooldown observation, session checklist, repricing, manufacture, listing and deep-linked reopening. The order journey verified stock and case-specific cooldown reconciliation after actual completions and application restart. The Operations views also received a 375-pixel viewport check. These tests used disposable profiles and synthetic prices. [Native release workflow](https://github.com/cnkpro/goblinworks/actions/workflows/release.yml)
+
+The first 1.5 candidate exposed a Windows clock discrepancy during native testing. The released build stamps a blank confirmation time inside the desktop transaction. An explicit historical time still uses the selected time zone and must pass chronological checks. The rejected candidate tag remains in history. GitHub did not publish its bundles.

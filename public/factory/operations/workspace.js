@@ -6,7 +6,7 @@ import {recommendProduction} from './recommendations.js';
 import {calendar,parseWindows,playWindows,windowFields} from './calendar-view.js';
 import {ordersView,completionForm} from './orders-view.js';
 import {cooldownView,recommendationView,observationForm} from './portfolio-view.js';
-import {panels,box,button,empty,label,input,link,lookup,localInstant,money,route,url} from './display.js';
+import {actualCompletion,panels,box,button,empty,label,input,link,lookup,localInstant,money,route,url} from './display.js';
 
 export function operationsOverview(doc,catalog){
   const orders=(doc.orders||[]).filter(o=>['approved','paused'].includes(o.status));
@@ -140,9 +140,7 @@ export function operationsWorkspace(host,{doc,catalog,feed,state,selected,change
       if(b.hasAttribute('data-ops-confirm')){
         const op=order.original.operations.find(r=>r.id===b.dataset.opsConfirm);
         formDialog('Record completed operation',completionForm(op,order,ctx),async data=>{
-          const at=data.get('at')?localInstant(data.get('at'),zone):new Date().toISOString();
-          await change('confirmOperation',{id:order.id,operationId:op.id,actualQuantity:Number(data.get('quantity')),at,
-            ...(data.has('cash')?{actualCash:Number(data.get('cash'))}:{})},doc.revision);
+          await change('confirmOperation',{id:order.id,operationId:op.id,...actualCompletion(data,zone)},doc.revision);
           notify('Actual operation recorded.');
         },'Record completion');
       }

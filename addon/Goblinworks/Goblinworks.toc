@@ -2,7 +2,7 @@
 ## Title: Goblinworks
 ## Notes: Crafting profit in profession descriptions and recipe tooltips, using the Goblinworks desktop market snapshot.
 ## Author: cnkpro
-## Version: 1.3.0-alpha.3
+## Version: 1.3.0-alpha.4
 ## SavedVariables: GoblinworksAccountData
 ## X-License: MIT
 ## X-Goblinworks-Addon: 1
