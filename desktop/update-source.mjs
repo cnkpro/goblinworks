@@ -43,13 +43,16 @@ function compare(a,b) {
   return a.pre.length - b.pre.length;
 }
 
-function assetUrl(version,name) {
-  return assets + 'v' + encodeURIComponent(version) + '/' + encodeURIComponent(name);
+function officialVersion(version) {
+  return typeof version === 'string' && /^[1-9]\d*\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/.test(version) && parseVersion(version);
 }
-function getAsset(list,version,name,limit) {
+function assetUrl(tag,name) {
+  return assets + encodeURIComponent(tag) + '/' + encodeURIComponent(name);
+}
+function getAsset(list,tag,name,limit) {
   const matches = list.filter(a => a?.name === name);
   if (matches.length !== 1) return null;
-  const a = matches[0], url = assetUrl(version,name);
+  const a = matches[0], url = assetUrl(tag,name);
   const digest = /^sha256:([a-f0-9]{64})$/.exec(a.digest)?.[1];
   if (!digest || a.state !== 'uploaded' || a.browser_download_url !== url ||
       !Number.isSafeInteger(a.size) || a.size < 1 || a.size > limit) return null;
@@ -104,13 +107,13 @@ async function alreadyVerified(path,asset,signal) {
   }
 }
 
-function expected(asset,version,name,limit) {
-  return asset?.url === assetUrl(version,name) && asset.name === name && hex.test(asset.digest) &&
+function expected(asset,tag,name,limit) {
+  return asset?.url === assetUrl(tag,name) && asset.name === name && hex.test(asset.digest) &&
     Number.isSafeInteger(asset.size) && asset.size > 0 && asset.size <= limit;
 }
 
 /** Read official public GitHub releases and verify the bytes before handing them to the installer. */
-export function createUpdateSource({platform=process.platform, arch=process.arch, fetchImpl=globalThis.fetch}={}) {
+export function createUpdateSource({platform=process.platform, arch=process.arch, releaseTrain='legacy', fetchImpl=globalThis.fetch}={}) {
   const suffix = platforms[platform + '-' + arch];
   function archiveName(version) { return 'Goblinworks-' + version + '-' + suffix + '.zip'; }
 
@@ -119,7 +122,7 @@ export function createUpdateSource({platform=process.platform, arch=process.arch
     if (!current || !suffix) throw new Error('Updates require a supported Goblinworks installation.');
     const timeout = AbortSignal.timeout(45_000);
     signal = signal ? AbortSignal.any([signal,timeout]) : timeout;
-    let best = current, candidate = null;
+    let best = current, official = releaseTrain === 'official', candidate = null;
     for (let page=1; ; page++) {
       signal.throwIfAborted();
       const url = api + '?per_page=100&page=' + page;
@@ -128,12 +131,17 @@ export function createUpdateSource({platform=process.platform, arch=process.arch
       if (!Array.isArray(releases)) throw new Error('GitHub returned an invalid release list.');
       for (const release of releases) {
         if (release?.draft !== false || !release.published_at || !Array.isArray(release.assets) ||
-            !release.tag_name?.startsWith('v')) continue;
-        const version = release.tag_name.slice(1), parsed = parseVersion(version);
-        if (!parsed || (!current.pre.length && (release.prerelease || parsed.pre.length)) || compare(parsed,best) <= 0) continue;
-        const file = getAsset(release.assets,version,archiveName(version),maxArchive);
-        const checksums = getAsset(release.assets,version,'SHA256SUMS.txt',maxManifest);
-        if (file && checksums) { best = parsed; candidate = {version,...file,checksums}; }
+            typeof release.tag_name !== 'string') continue;
+        const tag = release.tag_name, isOfficial = tag.startsWith('official-v');
+        if (official && !isOfficial || !isOfficial && !tag.startsWith('v')) continue;
+        const version = tag.slice(isOfficial ? 'official-v'.length : 1);
+        const parsed = isOfficial ? officialVersion(version) : parseVersion(version);
+        if (!parsed || isOfficial && release.prerelease !== false ||
+            !current.pre.length && (release.prerelease || parsed.pre.length) ||
+            isOfficial === official && compare(parsed,best) <= 0) continue;
+        const file = getAsset(release.assets,tag,archiveName(version),maxArchive);
+        const checksums = getAsset(release.assets,tag,'SHA256SUMS.txt',maxManifest);
+        if (file && checksums) { best = parsed; official = isOfficial; candidate = {version,tag,...file,checksums}; }
       }
       if (!/<[^>]+>;\s*rel="next"/.test(response.headers.get('link') || '')) break;
     }
@@ -142,8 +150,10 @@ export function createUpdateSource({platform=process.platform, arch=process.arch
 
   async function download(release,cacheDir,{signal}={}) {
     const version = release?.version;
-    if (!suffix || !parseVersion(version) || !expected(release,version,archiveName(version),maxArchive) ||
-        !expected(release.checksums,version,'SHA256SUMS.txt',maxManifest))
+    const tag = release?.tag;
+    const validTag = tag === 'v'+version && releaseTrain !== 'official' || tag === 'official-v'+version && officialVersion(version);
+    if (!suffix || !parseVersion(version) || !validTag || !expected(release,tag,archiveName(version),maxArchive) ||
+        !expected(release.checksums,tag,'SHA256SUMS.txt',maxManifest))
       throw new Error('Invalid Goblinworks release assets.');
     const timeout = AbortSignal.timeout(15*60_000);
     signal = signal ? AbortSignal.any([signal,timeout]) : timeout;

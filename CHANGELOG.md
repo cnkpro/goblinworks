@@ -21,3 +21,9 @@ Baseline audit started from 1.1.0-alpha.4. This document records the changes and
 - Assigned production drafts draw on compatible stock, show donor-to-crafter transfers, and combine shopping needs. Named reservations protect allocated units across approved plans. Manual owned quantities and strategic reserves remain under player control.
 - The addon records supported character, profession, cooldown, bag and open character-bank observations. The desktop imports saved game files on demand and checks once a minute while running. The player supplies the ruleset for each newly discovered character.
 - Local profiles migrate from schema 1 to 2. Partial, duplicate, malformed and stale observations are handled separately. The overview shows recorded balances, price coverage, cooldowns and active-plan shortages.
+
+## Alpha 1.4 — Manufacturing chains
+
+- Plan a finished quantity across professions, including verified Salt Shaker use. Compare buying, crafting and using existing stock with opportunity cost. Carry whole-craft surplus across branches.
+- Review producers, purchases, transfers, remaining restrictions and ordered operations. Save and reopen an immutable quote snapshot, or recalculate and replace stock holds.
+- Schema 3 preserves older local profiles with backups. Package `1.3.0-alpha.2` introduces the updater bridge for the future official 1.0 launch.

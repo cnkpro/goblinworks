@@ -61,3 +61,13 @@ Each character, profession and inventory location has its own observation clock.
 The renderer's factory document and the existing plan draft have different lifetimes. JSON export includes local character records, warehouse balances, observations and stock reservations. A full desktop profile backup also includes draft recipes, assignment settings, favorites and the market cache.
 
 If a complete game observation falls below active holds or a strategic reserve, Goblinworks quarantines the affected synchronized location. Existing holds are preserved for review, and that location supplies no new units to other plans. Releasing or adjusting the conflicting hold lets the same saved observation reconcile on the next import.
+
+## Alpha 1.4 decisions
+
+Index recipes and verified device actions by output item. Each chain records its own strategy, producers, minimum output and external sale intentions. The resolver consumes physical stock once, passes guaranteed surplus forward and quotes consolidated external purchases. The operation dependency list links purchases, crafts and transfers. Releasing a plan releases its stock holds. An incomplete price or missing dependency remains visible in the calculation. The make-or-buy choice is a local heuristic and planning accuracy depends on the selected character data and snapshot.
+
+Keep verified single-unit vendor offers in a separate catalog table. A client item buy price alone cannot establish that the material is sold by a vendor. For the curated profession feed, 23 entries agree with the client price and a vendor stack size of one. Eight bundled offers require separate whole-bundle cost and surplus handling. The planner leaves these out of its vendor choices. The catalog does not identify a vendor location or a player's discount.
+
+Keep reusable device use separate from learned profession spells. In build 1.60.1.71309 item 15846 uses spell 19566, consumes one Deeprock Salt and produces one Refined Deeprock Salt. The tool requires Leatherworking 250. Its 25-second cast and 255,600-second category recovery come from the client tables. The engineering recipe for making the device remains separately identifiable. The builder checks the trigger, reagent, item creation effect and category linkage. [Forever client ItemEffect](https://wago.tools/db2/ItemEffect?build=1.60.1.71309) · [Profession vendor feed](https://auctionhouse.tk.gg/api/recipes)
+
+Keep the public release history immutable. The bridge to the official 1.0 launch uses the existing updater and an explicit official release namespace. See [release versions](RELEASE_TRAINS.md).

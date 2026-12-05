@@ -3,6 +3,7 @@ import {constants} from 'node:fs';
 import {copyFile,open,mkdir,readFile,rename,rm,stat} from 'node:fs/promises';
 import {join} from 'node:path';
 import {isDeepStrictEqual} from 'node:util';
+import {changeChain} from './chains.mjs';
 import {changeWarehouse,confirmTransferCatalog} from './warehouse.mjs';
 import {character,editable,emptyFactory,fields,id,list,maxFactoryBytes,oneOf,problem,recipeId,requireValue,schemaVersion,validateFactory,whole} from './validation.mjs';
 
@@ -45,7 +46,9 @@ function hasObservation(value) {
   return typeof value!=='object' || Object.keys(value).length>0;
 }
 
-function applyChange(doc,action,payload,catalog) {
+function applyChange(doc,action,payload,catalog,getMarket) {
+  if(['saveChain','releaseChain','deleteChain'].includes(action))return changeChain(doc,action,payload,{catalog,getMarket});
+  if(action==='reservePlan' && doc.chainPlans.some(p=>p.id===payload?.planId))throw problem('Use the manufacturing chain to change its reservations.',409);
   if(action==='saveCharacter') {
     fields(payload,['character'],'Character settings');
     const edit=payload.character;
@@ -99,7 +102,7 @@ function applyChange(doc,action,payload,catalog) {
   throw problem('Unsupported factory action.',404);
 }
 
-export function createFactoryStore({userData,catalog}) {
+export function createFactoryStore({userData,catalog,getMarket}) {
   const directory=join(userData,'factory');
   const live=join(directory,'profile.json'), previous=join(directory,'previous.json');
   let current, recovery=null, queue=Promise.resolve();
@@ -118,7 +121,7 @@ export function createFactoryStore({userData,catalog}) {
       if(raw!==undefined) {
         const loaded=validateFactory(raw);
         if(raw.schemaVersion!==loaded.schemaVersion) {
-          // Keep the original v1 bytes and revision when applying an additive upgrade.
+          // Keep original bytes and revision for each additive schema upgrade.
           const original=join(directory,'profile-schema-'+raw.schemaVersion+'.json');
           try { await copyFile(live,original,constants.COPYFILE_EXCL); }
           catch(error) { if(error.code!=='EEXIST')throw error; }
@@ -177,7 +180,7 @@ export function createFactoryStore({userData,catalog}) {
     recovery:()=>structuredClone(recovery),
     change(expected,action,payload) {
       whole(expected,'Expected revision');
-      return commit(expected,doc=>applyChange(doc,action,payload,catalog));
+      return commit(expected,doc=>applyChange(doc,action,payload,catalog,getMarket));
     },
     restore(expected,document) {
       whole(expected,'Expected revision');

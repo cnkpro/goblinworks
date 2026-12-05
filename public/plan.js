@@ -4,6 +4,8 @@ import {allocateRequirements} from './factory/warehouse.js';
 import {createPlanDepth} from './plan-depth.js';
 import {auctionHouses,characterMatchesMarket,characterLabel,evaluateEligibility} from './factory/eligibility.js';
 
+import {createChainView,planningTabs} from './factory/manufacturing/chain-view.js';
+
 const storageKey='goblinworks:production-plan:v1';
 const maxCrafts=10000;
 const escapeText=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
@@ -295,6 +297,7 @@ export function createProductionPlan(host,{onChange=()=>{},onDepth=()=>{},reques
     if(improved)refresh();
     else checkDepth();
   }});
+  const chain=createChainView(host,{changeFactory,refresh:()=>render()});
   function persist(){
     try{localStorage.setItem(storageKey,JSON.stringify(state));}
     catch {notice='Local storage is unavailable. This plan is available until you quit.';}
@@ -302,7 +305,9 @@ export function createProductionPlan(host,{onChange=()=>{},onDepth=()=>{},reques
   function size(){return Object.values(state.lines).filter(n=>count(n,maxCrafts)&&n>0).length;}
   function change(){persist();render();onChange(size());}
   function checkDepth(){
-    if(host.hidden || !market?.snapshot_utc || !value)return;
+    if(host.hidden || !market?.snapshot_utc)return;
+    if(chain.active){depth.check(market,chain.depthRows);return;}
+    if(!value)return;
     depth.check(market,value.shopping.filter(m=>catalog.items[m.id]?.binding==null || [0,2,3].includes(catalog.items[m.id].binding)));
     const status=host.querySelector('[data-depth-status]');
     if(status)status.textContent=depth.checking(market)?'Checking additional auction price levels…':'';
@@ -373,12 +378,18 @@ export function createProductionPlan(host,{onChange=()=>{},onDepth=()=>{},reques
   }
   function render(){
     deferred=false;
+    if(chain.active){
+      let overheads={};
+      try{overheads=JSON.parse(localStorage.getItem('goblinworks:craft-overheads'))||{};}catch{}
+      chain.render({catalog,market,book:market?depth.book(market):null,basis,compact:state,doc:getFactory(),overheads});
+      checkDepth();return;
+    }
     const expanded=host.querySelector('.pl-components')?.open===true;
     const active=host.ownerDocument.activeElement;
     const focusKey=host.contains(active) && ['data-owned','data-quantity','data-source','data-assignee'].find(attr=>active.hasAttribute(attr));
     const focusValue=focusKey && active.getAttribute(focusKey);
     const n=size();
-    const header='<div class="pl-heading"><div><h2>Production plan</h2><p>Combine crafts, choose components and price one shopping list.</p></div><span class="counter">'+n+'</span></div>';
+    const header=planningTabs(false)+'<div class="pl-heading"><div><h2>Production plan</h2><p>Combine crafts, choose components and price one shopping list.</p></div><span class="counter">'+n+'</span></div>';
     if(!n||!catalog||!market){
       value=null;
       const text=!n?'Add a recipe from its detail panel to start a plan.':!catalog?'Loading the recipe catalog…':'Loading the selected auction house…';

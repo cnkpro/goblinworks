@@ -4,6 +4,7 @@ import {tmpdir} from 'node:os';
 import {join, relative, resolve, sep} from 'node:path';
 import {createCharacterImport} from './factory/character-import.mjs';
 import {createFactoryStore} from './factory/storage.mjs';
+import {createDepthReader} from './markets/depth.mjs';
 import {createAddonBridge} from './addon-bridge.mjs';
 import {createMarketService} from './markets/index.mjs';
 import {createSoftwareUpdates} from './software-updates.mjs';
@@ -172,11 +173,14 @@ async function start() {
   catch (error) { if (error.code !== 'ENOENT') console.warn('Desktop preferences could not be read.'); }
 
   software = createSoftwareUpdates({version:app.getVersion(), enabled:enableSoftwareUpdates,
-    source:enableSoftwareUpdates ? createUpdateSource() : null, installer,
+    source:enableSoftwareUpdates ? createUpdateSource({releaseTrain:
+      JSON.parse(readFileSync(join(app.getAppPath(),'package.json'),'utf8')).goblinworksReleaseTrain}) : null, installer,
     cacheDir:join(userData,'software-updates','downloads')});
-  const factory = createFactoryStore({userData,catalog});
+  const depthReader=createDepthReader();
+  const factory = createFactoryStore({userData,catalog,
+    getMarket:async(region,houseId)=>depthReader.withCachedDepth(await service.getMarket(region,houseId))});
   characterImport=createCharacterImport({addon,factory,catalog});
-  protocol.handle('app', createAppHandler({publicDir, service, addon, factory, characterImport, chooseAddonFolder, software, restartForUpdate}));
+  protocol.handle('app', createAppHandler({publicDir, service, addon, factory, characterImport, chooseAddonFolder, software, restartForUpdate, depthReader}));
   const localSession = session.defaultSession;
   localSession.setPermissionRequestHandler((webContents, permission, callback) => {
     callback(permission === 'clipboard-sanitized-write' && isDocument(webContents.getURL()));

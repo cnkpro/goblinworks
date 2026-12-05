@@ -15,8 +15,9 @@ class Links(HTMLParser):
             self.archives.add(href)
 
 root = Path(__file__).resolve().parents[1]
-version = json.loads((root / "package.json").read_text())["version"]
-tag = "v" + version
+package = json.loads((root / "package.json").read_text())
+version = package["version"]
+tag = ("official-v" if package.get("goblinworksReleaseTrain") == "official" else "v") + version
 repo = "cnkpro/goblinworks"
 base = f"https://github.com/{repo}/releases/download/{tag}/"
 expected = {base + f"Goblinworks-{version}-{platform}.zip"

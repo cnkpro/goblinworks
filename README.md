@@ -24,6 +24,8 @@ The macOS build uses ad-hoc signing and lacks Apple notarization. The Windows bu
 - Price a batch across multiple auction lots. The planner automatically checks deeper commodity listings and shows which quantities have confirmed prices when a quote is incomplete.
 - Browse saved market snapshots offline. A timestamp and a reason identify delayed or incomplete data. Favorites and plans are local to the desktop profile.
 
+For multi-step work, open **Production plan → Manufacturing chain**. Choose a finished quantity and producers, compare buying and making intermediate goods, then save the chain or reserve its physical ingredients. [Manufacturing tutorial](docs/TUTORIAL.md) · [Acceptance checklist](docs/OPERATIONS_ACCEPTANCE.md)
+
 ## Factory development
 
 The foundation audit covers purchasing depth, internally consumed outputs, and the difference between inferred sales and a confirmed ingredient quote. The catalog records requirement evidence from the client build and leaves unresolved fields unknown. [Factory roadmap](docs/FACTORY_ROADMAP.md) · [Architecture and decisions](docs/FACTORY_ARCHITECTURE.md) · [Acceptance checks](docs/FACTORY_ACCEPTANCE.md) · [Changelog](CHANGELOG.md)

@@ -122,3 +122,25 @@ test('truncation, oversize, digest mismatch, cancellation and foreign redirects 
     assert.deepEqual(await readdir(directory),[]);
   }
 });
+
+test('existing alphas climb a bridge and official packages keep advancing after 1.0 launch',async t=>{
+  const official = version=>{
+    const row=release(version).metadata;
+    row.tag_name='official-v'+version;
+    for(const asset of row.assets)asset.browser_download_url=asset.browser_download_url.replace('/download/v','/download/official-v');
+    return row;
+  };
+  const discover=(rows,releaseTrain)=>createUpdateSource({platform:'darwin',arch:'arm64',releaseTrain,fetchImpl:async()=>Response.json(rows)});
+  const old=release('1.0.0').metadata, bridge=release('1.3.0-alpha.2').metadata, launch=official('1.0.0');
+  assert.equal((await discover([old,bridge]).find('1.3.0-alpha.1')).version,'1.3.0-alpha.2');
+  const forged=official('9.9.9');
+  forged.assets[1].browser_download_url=old.assets[1].browser_download_url;
+  const rows=[launch,old,bridge,forged,{...official('7.0.0'),prerelease:true},official('8.0.0-alpha.1')];
+  const candidate=await discover(rows).find('1.3.0-alpha.3');
+  assert.equal(candidate.tag,'official-v1.0.0');
+  assert.equal(await discover(rows,'official').find('1.0.0'),null);
+  assert.equal((await discover([official('1.0.1'),...rows],'official').find('1.0.0')).tag,'official-v1.0.1');
+  await assert.rejects(discover([]).download({...candidate,tag:'v1.0.0'},await dir(t)),/Invalid/);
+  const oldCandidate=await discover([bridge]).find('1.3.0-alpha.1');
+  await assert.rejects(discover([],'official').download(oldCandidate,await dir(t)),/Invalid/);
+});

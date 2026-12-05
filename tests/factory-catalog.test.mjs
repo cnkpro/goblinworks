@@ -33,3 +33,20 @@ test('factory examples follow real Forever reagent and output relationships',()=
   assert.equal(materials('Tailoring:18445')[recipes.get('Tailoring:18560').output_id],1);
   assert.equal(materials('Leatherworking:19058')[8170],5);
 });
+
+test('the verified device action and single-unit vendor offers stay separate from ordinary recipe records',()=>{
+  const data=catalog;
+  const action=data.actions.find(row=>row.tool_item_id===15846);
+  assert.equal(action.id,'Action:19566');
+  assert.equal(action.output_id,15409);
+  assert.equal(action.cooldown_seconds,71*3600);
+  assert.equal(action.requirements.cooldown_group,791);
+  assert.equal(action.requirements.min_skill,250);
+  assert.equal(action.seconds_per_craft,25);
+  assert.deepEqual(action.materials,[{item:8150,count:1}]);
+  assert.ok(data.recipes.some(r=>r.id==='Engineering:19567' && r.output_id===15846));
+  assert.equal(data.recipes.some(r=>r.id===action.id),false);
+  assert.equal(data.vendors[2320].unitCopper,10);
+  assert.equal(data.vendors[159],undefined);
+  assert.equal(data.vendors[15846],undefined);
+});

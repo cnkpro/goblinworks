@@ -76,6 +76,16 @@ Select **Find recipes** on a stock entry, such as Rugged Leather, and choose a m
 
 In the production plan, assign a crafter to apply available warehouse stock. The planner shows shopping quantities and transfers. A manual quantity overrides automatic allocation for that item. Approving a plan reserves its allocated stock. Keep separate plans for independent runs, then release or cancel a reservation when the run changes. **Warehouse → Approved plan reservations** also releases a hold. Release a reservation before reducing its stock. A released reservation makes the units available again.
 
+## Build a manufacturing chain
+
+Open **Production plan → Manufacturing chain**. Select a recipe from your compact plan or search for a product by name or recipe ID. Enter the number of **finished units** you want. Goblinworks rounds each stage up to whole crafts using its guaranteed yield. Choose the final crafter and, if needed, a distribution character. The market, sale basis and snapshot time appear above the product.
+
+For example, to plan two **Ghostweave Vests**, record a Tailor who knows Ghostweave Vest and Bolt of Runecloth, and an Alchemist who knows Ghost Dye and has access to a Fermenter. Choose **Make eligible intermediates**, then expand Ghostweave Vest and Ghost Dye in the tree. Each stage shows the maker, raw materials, eligible stock and any extra output. Use **Source and producer** on a component to change its supplier or assign a particular qualified character. Use **Warehouse stock** to keep an ingredient, consume it first or let your strategy decide. Binding, realm and faction can restrict transfers.
+
+Open **Compare strategies** for immediate cash, economic cost, expected sales, estimated profit, transfers, craft time, cooldowns and blockers. Open **Cost breakdown** for recorded acquisition cost and the proceeds you could have earned from selling your stock. Missing prices, demand, prerequisites or source quantities appear under **Requirements and assumptions**. A manual gathering step can remain unpriced until you have the materials. Use the shopping list for external purchases and the production sequence for ordered instructions. Surplus is held for the warehouse unless you explicitly plan a sale.
+
+Enter a chain name and choose **Save chain** to keep the calculation, or **Save and reserve stock** to hold available physical lots for it. Planned outputs and transfers appear in the sequence. Reopen a named chain using **Saved chains** to inspect its original calculation, including its market and quote time. **Edit & reprice** evaluates current prices and stock in that same house. Review the result before saving. Release stock or delete a chain to return its holds to other plans.
+
 ## Import game observations
 
 Connect the game under **Market explorer → WoW addon** and enable Goblinworks in WoW. Open each relevant profession window and visit the bank to include its accessible contents. Type `/reload` or log out to write SavedVariables. In **My Factory → Character sync**, check the connected installation, last successful import, record counts and warnings. Choose **Import saved observations** for an immediate check. The desktop also checks saved observations automatically while running.

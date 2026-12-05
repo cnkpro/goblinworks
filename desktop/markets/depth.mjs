@@ -57,6 +57,7 @@ function extendsKnownLots(item, book) {
 /** Read matching order books for the selected plan's depth-limited inputs. */
 export function createDepthReader({fetchImpl = globalThis.fetch, now = Date.now} = {}) {
   const cache = new Map(), pending = new Map();
+  const verified = new WeakMap();
   let queue = Promise.resolve(), backoffUntil = 0;
 
   async function fetchBook(houseKey, id, stamp) {
@@ -104,6 +105,11 @@ export function createDepthReader({fetchImpl = globalThis.fetch, now = Date.now}
   }
 
   return {
+    // Only reuse supplements verified for this exact in-memory published snapshot.
+    withCachedDepth(baseMarket) {
+      const extension=verified.get(baseMarket);
+      return extension ? {...baseMarket,items:{...baseMarket.items,...Object.fromEntries(extension)}} : baseMarket;
+    },
     async get(region, houseId, baseMarket, itemIds) {
       const items = {};
       if (!Object.hasOwn(REGIONS, region) || !HOUSES.includes(houseId) || !Array.isArray(itemIds) ||
@@ -123,6 +129,14 @@ export function createDepthReader({fetchImpl = globalThis.fetch, now = Date.now}
           items[id] = {...item, lots:book.lots.map(([price, units]) => [price, units])};
         }
       }));
+      if (Object.keys(items).length) {
+        const extension=verified.get(baseMarket)??new Map();
+        for (const [id,item] of Object.entries(items)) {
+          extension.delete(id); extension.set(id,item);
+          if (extension.size>maxCachedItems) extension.delete(extension.keys().next().value);
+        }
+        verified.set(baseMarket,extension);
+      }
       return {items};
     }
   };

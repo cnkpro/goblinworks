@@ -1,9 +1,10 @@
 import {dictionary,fields,id,instant,list,oneOf,optional,recipeId,requireValue,strings,text,unique,whole} from './values.mjs';
+import {validateChains} from './chains.mjs';
 import {validateWarehouse} from './warehouse.mjs';
 export * from './values.mjs';
-export const schemaVersion = 2;
+export const schemaVersion = 3;
 export const maxFactoryBytes = 16 * 1024 * 1024;
-export const emptyFactory = () => ({schemaVersion, revision:0, characters:[], inventory:[], reservations:[], observations:[], lastSuccessfulImport:null});
+export const emptyFactory = () => ({schemaVersion, revision:0, characters:[], chainPlans:[], inventory:[], reservations:[], observations:[], lastSuccessfulImport:null});
 
 const professionFields=['name','kind','skill','maxSkill','specialization'];
 function profession(row) {
@@ -60,8 +61,9 @@ export function character(row) {
 export function validateFactory(raw) {
   const legacy=raw?.schemaVersion===1;
   const core=['schemaVersion','revision','characters'];
-  fields(raw,legacy?core:[...core,'inventory','reservations','observations','lastSuccessfulImport'],'Factory document');
-  requireValue(legacy || raw.schemaVersion===schemaVersion,'Unsupported factory schema version.');
+  requireValue([1,2,schemaVersion].includes(raw?.schemaVersion),'Unsupported factory schema version.');
+  const warehouse=[...core,'inventory','reservations','observations','lastSuccessfulImport'];
+  fields(raw,legacy?core:raw.schemaVersion===2?warehouse:[...warehouse,'chainPlans'],'Factory document');
   const characters=list(raw.characters,'Characters',200).map(character);
   unique(characters.map(c=>c.id),'Character IDs');
   requireValue(new Set(characters.map(identity)).size===characters.length,'A character with this account, name and market already exists.',409);
@@ -69,5 +71,14 @@ export function validateFactory(raw) {
   requireValue(new Set(links).size===links.length,'This game character is already linked.',409);
   const doc={schemaVersion,revision:whole(raw.revision,'Revision'),characters,
     lastSuccessfulImport:optional(raw.lastSuccessfulImport,n=>instant(n,'Last successful import'))};
-  return {...doc,...validateWarehouse(legacy?emptyFactory():raw,doc)};
+  const stock=validateWarehouse(legacy?emptyFactory():raw,doc), chainPlans=validateChains(raw.schemaVersion>=3?raw.chainPlans:[]);
+  const holds=new Map(stock.reservations.map(h=>[h.planId,h]));
+  for(const plan of chainPlans){
+    const held=holds.get(plan.id);
+    if(!held)continue;
+    const key=({inventoryId,characterId,quantity})=>JSON.stringify([inventoryId,characterId,quantity]);
+    const frozen=plan.result.allocations.map(key).sort(), actual=held.allocations.map(key).sort();
+    requireValue(frozen.length===actual.length && actual.every((v,i)=>v===frozen[i]),'Reserved units differ from the saved chain.',409);
+  }
+  return {...doc,...stock,chainPlans};
 }

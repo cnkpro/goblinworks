@@ -3,7 +3,7 @@ export function createFactoryClient(request = (...args) => fetch(...args)) {
   const listeners = new Set();
   let pendingRead, pendingCheck;
   const client = {
-    data:{schemaVersion:2, revision:null, characters:[], inventory:[], reservations:[], observations:[], lastSuccessfulImport:null},
+    data:{schemaVersion:3, revision:null, characters:[], chainPlans:[], inventory:[], reservations:[], observations:[], lastSuccessfulImport:null},
     error:null, recoveredAt:null,
     subscribe(listener) {
       listeners.add(listener);

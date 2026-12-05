@@ -65,7 +65,19 @@ def load_catalog(folder, build):
                             "item": r["output"], "qty": r["quantity"],
                             "r": [[m["item"], m["count"]] for m in r["materials"]]})
 
-    spells = set(abilities.values())
+    # Item-use actions have no learned recipe. Accept the mechanic only when the
+    # device, effect, reagent, output and shared recovery records agree.
+    tool_id = "15846"
+    device_effect_ids = {row["ItemEffectID"] for row in records("ItemXItemEffect") if row["ItemID"] == tool_id}
+    device = next((r for r in records("ItemEffect") if r["ID"] in device_effect_ids
+                   and r["TriggerType"] == "0" and r["SpellID"] == "19566"), None)
+    if not device:
+        raise ValueError(f"Unverified Salt Shaker trigger in {build}")
+    action_spell = int(device["SpellID"])
+    reagent = next(r for r in records("SpellReagents") if int(r["SpellID"]) == action_spell)
+    action_materials = [{"item": int(reagent[f"Reagent_{i}"]), "count": int(reagent[f"ReagentCount_{i}"])}
+                        for i in range(8) if int(reagent[f"Reagent_{i}"]) > 0]
+    spells = set(abilities.values()) | {action_spell}
     cast_times = {r["ID"]: int(r["Base"]) / 1000 for r in records("SpellCastTimes")}
     cast = {int(r["SpellID"]): cast_times.get(r["CastingTimeIndex"]) for r in records("SpellMisc")
             if r["DifficultyID"] == "0" and int(r["SpellID"]) in spells}
@@ -84,10 +96,13 @@ def load_catalog(folder, build):
     # Effective random quantities are base +/- an integer spread. Quoting the
     # low end prevents fractional products and an overstatement of revenue.
     ranges = {}
+    action_outputs = []
     for r in records("SpellEffect"):
         spell = int(r["SpellID"])
         if r["DifficultyID"] == "0" and spell in spells and r["Effect"] == "24":
             variance = float(r["Variance"])
+            if spell == action_spell and variance == 0:
+                action_outputs.append((int(r["EffectItemType"]), max(1, int(float(r["EffectBasePointsF"])))))
             if variance > 0:
                 base = float(r["EffectBasePointsF"])
                 spread = math.floor(base * variance / 2 + 0.000001)
@@ -95,8 +110,8 @@ def load_catalog(folder, build):
 
     item_ids = set(feed["items"]) | set(hq["items"])
     tool_ids = {row[key] for row in tool_rows.values() for key in ("Totem_0", "Totem_1") if row[key] != "0"}
-    sparse = {r["ID"]: (int(r["Bonding"]), r["Display_lang"]) for r in records("ItemSparse")
-              if r["ID"] in item_ids or r["ID"] in tool_ids}
+    sparse = {r["ID"]: r for r in records("ItemSparse")
+              if r["ID"] in item_ids or r["ID"] in tool_ids or r["ID"] == tool_id}
     items = {}
     for key in sorted(item_ids, key=int):
         record = feed["items"].get(key) or hq["items"][key]
@@ -104,9 +119,26 @@ def load_catalog(folder, build):
         icon_stem = Path(icon).stem
         items[key] = {"name": record["name"], "icon": icon if record.get("icon") else None,
                       "icon_id": int(icon_stem) if icon_stem.isdigit() else None,
-                      "binding": sparse[key][0] if key in sparse else None, "vendor_price": feed["vendor"].get(key),
+                      "binding": int(sparse[key]["Bonding"]) if key in sparse else None, "vendor_price": feed["vendor"].get(key),
                       "class_name": record.get("cls"), "subclass_name": record.get("sub")}
 
+    vendors = {item: {"unitCopper": base, "source": "AH profession vendor list and client ItemSparse"}
+               for item, base in feed["vendor"].items() if item in sparse and positive(base)
+               and sparse[item]["VendorStackCount"] == "1" and int(sparse[item]["BuyPrice"]) == base}
+    tool = sparse[tool_id]
+    if (action_outputs != [(15409, 1)] or action_materials != [{"item": 8150, "count": 1}]
+            or shared.get(action_spell) != int(device["SpellCategoryID"])
+            or cooldowns.get(action_spell) != int(device["CategoryCoolDownMSec"]) / 1000
+            or int(tool["RequiredSkill"]) != 165 or not cast.get(action_spell)):
+        raise ValueError(f"Salt Shaker records changed in build {build}. Review before publishing.")
+    action = {"id": f"Action:{action_spell}", "kind": "action", "spell_id": action_spell,
+              "tool_item_id": int(tool_id), "name": "Refine Deeprock Salt", "profession": "Leatherworking",
+              "output_id": action_outputs[0][0], "quantity": action_outputs[0][1], "materials": action_materials,
+              "seconds_per_craft": cast[action_spell], "cooldown_seconds": cooldowns[action_spell],
+              "requirements": {"profession_id": 165, "min_skill": int(tool["RequiredSkillRank"]),
+                               "tools": [tool["Display_lang"]], "stations": [], "cooldown_group": shared[action_spell],
+                               "min_level": None, "reputation": None, "specialization": None, "acquisition": None},
+              "source": f"Forever {build} · ItemXItemEffect, ItemEffect, SpellEffect and SpellReagents"}
     recipes = {}
     for source in raw_recipes:
         native = source["id"]
@@ -136,7 +168,7 @@ def load_catalog(folder, build):
                 if category != "0":
                     tools.append(tool_names.get(category))
                 if item != "0":
-                    tools.append(sparse.get(item, (None, None))[1])
+                    tools.append(sparse.get(item, {}).get("Display_lang"))
         requirements = {"profession_id": int(skill["SkillLine"]) if skill else None,
                         "min_skill": int(skill["MinSkillLineRank"]) if skill else None,
                         "min_level": None, "specialization": None, "reputation": None,
@@ -162,7 +194,7 @@ def load_catalog(folder, build):
     return {"schema_version": 2, "build": build, "sources": {"recipes": AH, "cooking": HQ, "cooking_build": hq["build"],
             "client": DB2, "client_build": build, "auction_prices": "https://github.com/RuslanMunasipov/quest-murder-prices",
             "sales": "https://auctionhouse.tk.gg/data/"},
-            "items": items, "recipes": sorted(recipes.values(), key=lambda r: (r["profession"], r["name"], r["spell_id"]))}
+            "items": items, "vendors": vendors, "actions": [action], "recipes": sorted(recipes.values(), key=lambda r: (r["profession"], r["name"], r["spell_id"]))}
 
 
 def main():

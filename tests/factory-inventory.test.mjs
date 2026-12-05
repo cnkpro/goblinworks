@@ -4,6 +4,7 @@ import {mkdtemp,mkdir,readFile,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createFactoryStore} from '../desktop/factory/storage.mjs';
+import {schemaVersion} from '../desktop/factory/validation.mjs';
 import {availableStock,canUseStock} from '../public/factory/stock.js';
 
 async function temporary(t) {
@@ -35,14 +36,14 @@ test('opening a v1 roster migrates it atomically, preserves the original, and su
   await writeFile(join(dir,'factory','profile.json'),text);
   const store=createFactoryStore({userData:dir});
   const doc=await store.read();
-  assert.equal(doc.schemaVersion,2);assert.equal(doc.revision,13);
+  assert.equal(doc.schemaVersion,schemaVersion);assert.equal(doc.revision,13);
   assert.equal(doc.characters[0].goldCopper,0);assert.equal(doc.characters[0].gameGuid,null);
   assert.deepEqual(doc.characters[0].recipes,v1.characters[0].recipes);
   assert.deepEqual(doc.observations,[]);assert.equal(doc.lastSuccessfulImport,null);
   assert.equal(await readFile(join(dir,'factory','profile-schema-1.json'),'utf8'),text);
-  assert.equal(JSON.parse(await readFile(join(dir,'factory','profile.json'))).schemaVersion,2);
+  assert.equal(JSON.parse(await readFile(join(dir,'factory','profile.json'))).schemaVersion,schemaVersion);
   const restored=await store.restore(13,{...v1,characters:[]});
-  assert.equal(restored.schemaVersion,2);assert.equal(restored.revision,14);
+  assert.equal(restored.schemaVersion,schemaVersion);assert.equal(restored.revision,14);
 });
 
 test('stock allocation requires an active exact market, transferable binding and a released location',async t=>{

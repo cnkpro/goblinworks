@@ -21,3 +21,15 @@ Pricing and internal use are in `public/production.js` and `public/plan.js`. Quo
 ### 1.3 changed files
 
 `desktop/factory/` contains the storage migration, warehouse commands, SavedVariables discovery, constrained parser and merge. `addon/Goblinworks/CharacterExport.lua` supplies the opposite direction to the existing price snapshot. `public/factory/` provides the warehouse, indexed material search, valuations, overview and sync controls. `public/plan.js` integrates stock and reservations with the existing planner. Packaging, addon copy/upgrade checks, full desktop smoke coverage and the tutorial cover both app and addon. See the [milestone report](FACTORY_REPORT.md) for what was verified and the next design choices.
+
+## Alpha 1.4 and 1.5 baseline
+
+The published 1.3 alpha and main commit a3b5079 have the same application code. The later commit recorded release verification. There were no open issues at inspection. The baseline passed 97 Node tests with one Windows-only skip on the development Mac, both Lua suites and the Electron desktop smoke. The existing compact planner expands one chosen subcraft tier, shares auction depth and reserves physical stock. It saves drafts in renderer storage. Its factory document schema 2 stores characters, exact warehouse lots, holds and observed cooldown expiry.
+
+Alpha 1.4 adds a separate recursive chain calculation and a portable saved plan before Alpha 1.5 turns approved calculations into operations. The compact planner stays available. A release-train migration must bridge the existing semantically higher alpha versions and the already-published historical v1.0.0 tag to a future official 1.0.0.
+
+### Alpha 1.4 delivery
+
+`public/factory/manufacturing/` owns the recursive graph, cost calculation and chain controls. `desktop/factory/` owns durable saved plans and revision-checked reservations. The builder, catalog and factory tests cover verified sourcing. The updater, release workflow and [versioning procedure](RELEASE_TRAINS.md) bridge the alpha and official trains. The [acceptance checklist](OPERATIONS_ACCEPTANCE.md) covers the player workflow.
+
+The 1.4 local gate passed 111 Node checks with one Windows-only skip, both Lua fixtures and the Electron UI smoke. The four-character integration fixture checked a synthetic 870 copper spend and 142,500 copper projected external proceeds for one Bramblewood Belt, alongside three transfers and one surplus Cured Rugged Hide.
