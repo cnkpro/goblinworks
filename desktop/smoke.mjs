@@ -25,6 +25,9 @@ export async function verifyWindow(window, home) {
   assert.equal(verify.priceEngine, 'function');
   assert.ok(verify.fonts && verify.rendererReady && verify.sandboxed, JSON.stringify(verify));
 
+  await window.loadURL(home + 'tutorial.html');
+  assert.match(await webContents.getTitle(), /Getting started/);
+  assert.equal(await webContents.executeJavaScript("document.querySelector('a[href=\"/\"]').href"), home);
   await window.loadURL(home);
   assert.equal(await webContents.executeJavaScript("localStorage.getItem('goblinworks:smoke-test')"), 'saved');
 }

@@ -72,25 +72,37 @@ async function build() {
       icon: path.join(root, 'packaging', product),
       win32metadata: {CompanyName: 'cnkpro', FileDescription: metadata.description, OriginalFilename: product + '.exe'},
     });
-    await rm(folder, {recursive: true, force: true});
-    await mkdir(folder, {recursive: true});
-    // Copy instead of rename across devices when the system temp folder and
-    // checkout are on different drives. Preserve framework-relative symlinks.
-    const original = platform === 'darwin' ? path.join(packed, product + '.app') : packed;
-    await cp(original, app, {recursive: true, verbatimSymlinks: true});
+    const layout = path.join(scratch, 'archive');
+    await mkdir(layout);
+    const bundle = path.join(layout, path.basename(app));
     const zip = path.join(release, archiveName(platform, arch));
     const tempArchive = zip.replace(/\.zip$/, '.partial.zip');
+    await mkdir(release, {recursive: true});
     await rm(tempArchive, {force: true});
     if (platform === 'darwin') {
-      run('/usr/bin/codesign', ['--force', '--deep', '--sign', '-', app]);
-      run('/usr/bin/codesign', ['--verify', '--deep', '--strict', app]);
-      await copyGuides(folder);
-      run('/usr/bin/ditto', ['-c', '-k', '--norsrc', '--noextattr', folder, tempArchive]);
+      // Sign in the temporary build folder. Finder or a synced Documents folder
+      // may add metadata to a newly copied .app that codesign must not seal.
+      await rename(path.join(packed, product + '.app'), bundle);
+      for (const notice of ['LICENSE', 'LICENSES.chromium.html']) {
+        await cp(path.join(packed, notice), path.join(bundle, 'Contents', 'Resources', notice));
+      }
+      run('/usr/bin/xattr', ['-cr', bundle]);
+      run('/usr/bin/codesign', ['--force', '--deep', '--sign', '-', bundle]);
+      run('/usr/bin/codesign', ['--verify', '--deep', '--strict', bundle]);
+      await copyGuides(layout);
+      run('/usr/bin/ditto', ['-c', '-k', '--norsrc', '--noextattr', layout, tempArchive]);
     } else {
-      await copyGuides(app);
+      await rename(packed, bundle);
+      await copyGuides(bundle);
       // Current Windows and macOS both ship bsdtar with ZIP support.
-      run(process.platform === 'win32' ? 'tar.exe' : 'tar', ['-a', '-cf', tempArchive, '-C', folder, product]);
+      run(process.platform === 'win32' ? 'tar.exe' : 'tar', ['-a', '-cf', tempArchive, '-C', layout, product]);
     }
+    await rm(folder, {recursive: true, force: true});
+    await mkdir(folder, {recursive: true});
+    // Smoke-test the extracted ZIP that people download, including its
+    // top-level folder layout and macOS framework symlinks.
+    if (platform === 'darwin') run('/usr/bin/ditto', ['-x', '-k', tempArchive, folder]);
+    else run(process.platform === 'win32' ? 'tar.exe' : 'tar', ['-xf', tempArchive, '-C', folder]);
     await rename(tempArchive, zip);
     console.log(`Built ${zip}`);
   } finally {

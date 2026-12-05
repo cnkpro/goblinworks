@@ -36,6 +36,7 @@ function setBackground(enabled) {
     keepUpdating = enabled;
     updateMenus();
   } catch (error) {
+    if (smoke) throw error;
     dialog.showErrorBox('Could not save your preference', error.message);
     updateMenus();
   }
@@ -133,7 +134,7 @@ async function start() {
     if (isSourceLink(next)) shell.openExternal(next).catch(error=>console.warn('Could not open source:', error.message));
   });
   mainWindow.on('close', event => {
-    if (keepUpdating && !quitting && !smoke) { event.preventDefault(); mainWindow.hide(); }
+    if (keepUpdating && !quitting) { event.preventDefault(); mainWindow.hide(); }
   });
   mainWindow.once('ready-to-show', () => { if (!smoke) showWindow(); });
   if (!smoke) {
@@ -146,6 +147,12 @@ async function start() {
   if (smoke) {
     const {verifyWindow} = await import('./smoke.mjs');
     await verifyWindow(mainWindow, home);
+    setBackground(true);
+    mainWindow.close();
+    if (mainWindow.isDestroyed() || mainWindow.isVisible() || !tray) {
+      throw new Error('Closing a background-enabled window did not leave the market service available.');
+    }
+    setBackground(false);
     console.log('Goblinworks desktop smoke test passed.');
     app.quit();
   }
