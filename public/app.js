@@ -5,6 +5,8 @@ import {priceRecipe} from './production.js';
 import {createMarketFeed} from './live.js';
 import {createProductionPlan} from './plan.js';
 import {icon} from './icons.js';
+import {factoryClient} from './factory/client.js';
+import {auctionHouses as houses, characterMatchesMarket, characterLabel, evaluateEligibility, matchesFactoryFilter} from './factory/eligibility.js';
 import {basisLabel, freshness, snapshotLabel, utc} from './provenance.js';
 
 const $ = id => document.getElementById(id);
@@ -18,12 +20,6 @@ const scopeLabels = {
   ruleset:{'*':'All rulesets',PvP:'PvP',PvE:'PvE',RP:'RP','RP-PvP':'RP-PvP'},
   house:{'*':'All houses',Alliance:'Alliance',Horde:'Horde',Blackwater:'Blackwater (neutral)'}
 };
-const houses = new Map([
-  [110,['PvP','Alliance']], [113,['PvP','Horde']], [116,['PvP','Blackwater']],
-  [111,['PvE','Alliance']], [114,['PvE','Horde']], [117,['PvE','Blackwater']],
-  [119,['RP','Alliance']], [120,['RP','Horde']], [121,['RP','Blackwater']],
-  [123,['RP-PvP','Alliance']], [124,['RP-PvP','Horde']], [125,['RP-PvP','Blackwater']]
-]);
 const defaults = {region:'EU',ruleset:'PvP',house:'Alliance',profession:'*',basis:'recent',status:'profitable',sort:'profit',crafts:1};
 const pageSize = 12;
 const read = (key, fallback, prefix='goblinworks:') => {
@@ -66,7 +62,57 @@ let rows=[],visibleRows=[],shownRows=[],selected=null,page=1,view='explorer',pri
 let generation=0,pricing=false,cache=new WeakMap(),lastFocusKey='',previousExport='';
 const missingMarkets=new Map();
 let explorerScopeBeforePlan=null;
+let factoryRevision=null, factoryReady=false, expiryTimer;
+const factoryLink=new URLSearchParams(location.search);
+const evaluations=new Map(), participants=new Map();
+function peers(market) {
+  const key=market.region+'|'+market.house_id;
+  if (!participants.has(key)) participants.set(key,factoryClient.data.characters.filter(c=>characterMatchesMarket(c,market)));
+  return participants.get(key);
+}
+function eligibility(character,recipe) {
+  let records=evaluations.get(character);
+  if (!records) evaluations.set(character,records=new Map());
+  if (!records.has(recipe)) records.set(recipe,evaluateEligibility(character,recipe));
+  return records.get(recipe);
+}
+function updateFactory() {
+  factoryReady=true;
+  const revision=factoryClient.data.revision;
+  if (revision!==factoryRevision) {
+    factoryRevision=revision;
+    participants.clear();evaluations.clear();
+    const chars=factoryClient.data.characters.filter(c=>!c.archived);
+    field('factory-character',[['','Choose a character'],...chars.map(c=>[c.id,characterLabel(c)])],$('factory-character').value);
+    clearTimeout(expiryTimer);
+    const now=Date.now();
+    const expiries=chars.flatMap(c=>Object.values(c.cooldowns||{}).map(v=>Date.parse(v)).filter(t=>t>now));
+    if(expiries.length) expiryTimer=setTimeout(()=>{factoryRevision=null;updateFactory();},Math.min(2147483647,expiries.reduce((a,b)=>Math.min(a,b))-now+1));
+  }
+  handleFactoryLink();
+  if (view==='plan') plan.render(); else render();
+}
+function handleFactoryLink() {
+  if (!factoryLink.has('planRecipe') || !factoryReady || !feedState.catalog) return;
+  const id=factoryLink.get('planRecipe'), characterId=factoryLink.get('character');
+  const region=factoryLink.get('region'), houseId=Number(factoryLink.get('house')), basis=factoryLink.get('basis');
+  const [ruleset,house]=houses.get(houseId)||[];
+  const requested={region,ruleset,house,house_id:houseId}, recipe=recipesById.get(id);
+  const c=factoryClient.data.characters.find(c=>c.id===characterId);
+  factoryLink.delete('planRecipe');
+  const url=new URL(location.href);
+  for(const key of ['planRecipe','character','region','house','basis']) url.searchParams.delete(key);
+  history.replaceState(null,'',url);
+  if (!recipe || !characterMatchesMarket(c,requested) || evaluateEligibility(c,recipe).eligible!==true) {
+    announce('Assignment unavailable. Check this character’s market, recipe ownership and requirements in My Factory.');return;
+  }
+  const added=plan.add(id,1,characterId);
+  if(!added){announce('This recipe already has a different assignment or its line is full. Review the existing plan.');return;}
+  if (['recent','ask'].includes(basis) && $('basis').value!==basis) { $('basis').value=basis;cache=new WeakMap(); }
+  navigate('plan',requested,true);
+}
 const plan=createProductionPlan($('plan-host'),{
+  getCharacters:()=>factoryClient.data.characters,
   onChange:()=>{$('plan-count').textContent=fmt.format(plan.count());},
   onDepth:market=>{if(view!=='plan' && !imported && feedState.markets.includes(market) && matches(market,currentScope()))reprice();}
 });
@@ -206,9 +252,10 @@ function updateCatalog(incoming) {
   feedState=incoming;
   if (previous.catalog!==incoming.catalog) {
     recipesById=new Map((incoming.catalog?.recipes||[]).map(r=>[String(r.id),r]));
-    cache=new WeakMap();
+    cache=new WeakMap();evaluations.clear();
     if (!imported) setProfession(prefs.profession);
   }
+  handleFactoryLink();
   if (imported) {sourceInfo();refreshProvenance();return;}
   if(view==='plan'){setPlanMarket();sourceInfo();return;}
   if (previous.catalog!==incoming.catalog || !sameSeries(prevMarkets,selectedMarkets()) || !rows.length) reprice();
@@ -231,11 +278,13 @@ function setNav() {
   $('explorer-grid').hidden=view==='plan'; $('plan-host').hidden=view!=='plan';
   document.querySelector('.stats').hidden=view==='plan';
   $('profession-label').hidden=view==='plan'; $('batch-label').hidden=view==='plan';
+  $('factory-filter-label').hidden=view==='plan'||Boolean(imported);
+  $('factory-character-label').hidden=view==='plan'||Boolean(imported)||$('factory-filter').value!=='character';
   $('result-title').textContent=view==='favorites'?'Favorite recipes':'Recipe explorer';
   $('watch-count').textContent=fmt.format(favorites.size);
   $('plan-count').textContent=fmt.format(plan.count());
 }
-function navigate(target,recipeMarket=null) {
+function navigate(target,recipeMarket=null,explicitMarket=false) {
   if (target===view) return;
   if (target==='plan'&&imported) return;
   if (view==='favorites') $('status').value=priorStatus;
@@ -245,7 +294,7 @@ function navigate(target,recipeMarket=null) {
     explorerScopeBeforePlan=previousScope;
     const preferred=read('plan-market',null);
     const concrete=scope=>scope&&scopeIds.every(id=>scope[id]!=='*' && Object.hasOwn(scopeLabels[id],scope[id]));
-    const chosen=[recipeMarket,previousScope,preferred,...selectedMarkets().filter(m=>m.snapshot_utc),...marketStates()].find(m=>concrete(m)&&matches(m,previousScope));
+    const chosen=explicitMarket ? recipeMarket : [recipeMarket,previousScope,preferred,...selectedMarkets().filter(m=>m.snapshot_utc),...marketStates()].find(m=>concrete(m)&&matches(m,previousScope));
     for(const id of scopeIds)$(id).value=chosen?.[id] || (previousScope[id]==='*'?defaults[id]:previousScope[id]);
     persist('plan-market',currentScope());
   }else if(view==='plan'&&explorerScopeBeforePlan){
@@ -310,6 +359,7 @@ function refreshProvenance(){
 function detail() {
   const recipe=selected&&recipesById.get(favoriteId(selected));
   const settings={saved:selected&&favorites.has(favoriteId(selected)),basis:$('basis').value,catalog:feedState.catalog,recipe,
+    characters:selected&&recipe&&!imported?peers(selected).map(c=>({character:c,result:eligibility(c,recipe)})):null,
     ...(selected&&rowSource(selected)),timingOverride:overrides[recipe?.id],onToggle:toggleFavorite,
     onOverhead:imported||!recipe?null:copper=>{
       if (copper>0) overheads[recipe.id]=copper;else delete overheads[recipe.id];
@@ -322,8 +372,14 @@ function detail() {
       cache=new WeakMap();
       reprice();
     },
-    onAdd:imported||!recipe?null:()=>{
-      const row=selected;plan.add(recipe.id,row.crafts);
+    onAdd:imported||!recipe?null:characterId=>{
+      const row=selected;
+      if (characterId && !peers(row).some(c=>c.id===characterId && evaluateEligibility(c,recipe).eligible===true)) {
+        announce('This character is no longer eligible for the selected recipe.');return;
+      }
+      if (!plan.add(recipe.id,row.crafts,characterId)) {
+        announce('This recipe already has a different assignment or its line is full. Review the existing plan.');return;
+      }
       if ($('recipe-dialog').open) $('recipe-dialog').close();
       navigate('plan',row);$('plan-nav').focus({preventScroll:true});
     }
@@ -361,7 +417,10 @@ function render() {
   totals();setNav();
   $('results').setAttribute('aria-busy',String(pricing));
   const query=$('search').value.trim().toLowerCase(),status=$('status').value;
-  visibleRows=sortRows(rows.filter(r=>(status==='all'||statusOf(r)===status)&&(!query||[r.recipe,r.output_item,r.ingredient_purchases,r.profession].some(v=>typeof v==='string'&&v.toLowerCase().includes(query)))));
+  const personal=$('factory-filter').value,selectedCharacter=$('factory-character').value;
+  const personalMatch=row=>imported||personal==='all'||matchesFactoryFilter(personal,
+    peers(row).map(c=>eligibility(c,recipesById.get(favoriteId(row)))),metric(row),selectedCharacter);
+  visibleRows=sortRows(rows.filter(r=>personalMatch(r)&&(status==='all'||statusOf(r)===status)&&(!query||[r.recipe,r.output_item,r.ingredient_purchases,r.profession].some(v=>typeof v==='string'&&v.toLowerCase().includes(query)))));
   const count=visibleRows.length,numPages=Math.ceil(count/pageSize);
   page=Math.min(page,Math.max(1,numPages));
   shownRows=visibleRows.slice((page-1)*pageSize,page*pageSize);
@@ -382,6 +441,7 @@ function render() {
   if (!selected&&$('recipe-dialog').open) $('recipe-dialog').close();
   detail();
 }
+for (const id of ['factory-filter','factory-character']) $(id).addEventListener('change',()=>{page=1;render();});
 for (const id of listFields) $(id).addEventListener('change',()=>{
   if (id==='crafts') $('crafts').value=Math.min(10000,Math.max(1,Math.floor(Number($('crafts').value)||1)));
   if (['crafts','basis'].includes(id)) cache=new WeakMap();
@@ -406,7 +466,7 @@ $('pagination').addEventListener('click',e=>{
 });
 $('empty-action').onclick=()=>{
   if (view==='favorites'&&!favorites.size) navigate('explorer');
-  else {$('profession').value='*';$('status').value='all';$('search').value='';page=1;saveSettings();reprice();}
+  else {$('factory-filter').value='all';$('profession').value='*';$('status').value='all';$('search').value='';page=1;saveSettings();reprice();}
 };
 $('explorer-nav').onclick=()=>navigate('explorer');
 $('watch-nav').onclick=()=>navigate('favorites');
@@ -497,3 +557,6 @@ document.addEventListener('error',e=>{
   if (img instanceof HTMLImageElement && img.matches('.recipe-icon img,.rd-pic img')) img.remove();
 },true);
 setNav();render();feed.setScope(currentScope());feed.start();
+factoryClient.subscribe(updateFactory);
+factoryClient.load().catch(()=>{});
+window.addEventListener('focus',()=>factoryClient.load().catch(()=>{}));

@@ -19,3 +19,16 @@ Automated evidence lives in tests/ and the native release workflow. An offline L
 The 1.1 browser regression also exercised legacy Favorites migration, profession/material search, batch size, cast time and overhead edits, desktop and 375-pixel layouts, CSV export/import and restoring the market scope. These checks used synthetic prices and a disposable browser profile.
 
 On the development Mac, 57 Node tests passed with one Windows-only skip. The Lua harness, desktop and narrow-window Chromium checks, packaged macOS arm64 launch and staged native self-update passed. GitHub Actions performs the other native archive checks for each release tag.
+
+## 1.2 character ownership
+
+1. Open My Factory. On EU PvP Horde, create a Hunter (Herbalism 300, Skinning 300), an Alchemy/Leatherworking manufacturer, and a Tailoring/Enchanting character. Give the profiles different skills and record a tool or station for a selected recipe. Add a same-name profile on another realm or market.
+2. Within each profile, find a recipe by name or profession. Record learned and not-learned states and return one recipe to unknown. Check the known counts, progression and opportunity lists. An empty market snapshot should leave financial results unpriced.
+3. In Market Explorer compare the personal filters with All recipes. Inspect a detail panel, assign an eligible crafter and reopen the saved plan. Switch market and check the available characters. An unassigned recipe should still be plannable.
+4. Export the document, change a character, and restore the export. Try a malformed document and confirm existing profiles survive. Restart the app. Archive a character and verify it drops from assignment choices, then unarchive or delete the test profile.
+
+The milestone touches the desktop factory store, request handler and startup, the My Factory page and modules, Explorer and planner controls, package metadata, tests and user documentation. No verified trainer list is available for this build. Ownership can be set explicitly in bulk.
+
+The tagged 1.1 release workflow passed on Apple silicon, Intel macOS and Windows x64, including a packaged launch and installed update on all three.
+
+The 1.2 suite passed 72 Node tests on Apple silicon with one Windows-only skip. The Lua suite and desktop smoke passed. The smoke created a fictional Hunter through the UI, restored their recipes and exercised a character-specific plan. A packaged native self-update preserved the factory document and reopened the replacement app.

@@ -46,6 +46,12 @@ Starting with **1.1.0-alpha.4**, the installed app checks GitHub at startup and 
 
 If you have alpha.3 or earlier, quit Goblinworks and replace it once with the current download. On Windows, keep the full extracted folder together. Choose a location you can write to on either platform. **Help → Software updates…** shows the installed version, checks for a fix on demand, and reports download or installation problems. Alpha users receive newer prereleases and stable releases. Stable versions receive stable releases.
 
+## My Factory
+
+Open **My Factory → Characters** to add a character and its professions. Record the recipes you know under **Known recipes**, then use the character filters in Market Explorer or assign a craft in Production plan. Characters with the same name can belong to different realms or accounts. The default unassigned plan still works without a roster.
+
+The desktop app stores your factory profile locally. Use My Factory to export or restore the JSON document. Back up the entire desktop profile to include market settings, favorites and the current planning draft as well. See the [factory acceptance guide](docs/FACTORY_ACCEPTANCE.md) for a walkthrough.
+
 ## Run from source
 
 Use Node.js 24 and npm. From a terminal:

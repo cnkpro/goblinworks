@@ -13,3 +13,7 @@ Each milestone is committed and tested separately. Public builds use the reposit
 ### 1.1 changed files
 
 Pricing and internal use are in `public/production.js` and `public/plan.js`. Quote context is shared by the renderer and reflected in the addon export. The catalog builder and packaged catalog carry requirement evidence. Desktop smoke tests now exercise a real recipe through Explorer, Favorites and Plan on a disposable profile. The detailed catalog and pricing notes and the acceptance checklist supplement the existing tutorial.
+
+### 1.2 changed files
+
+`desktop/factory/` owns schema validation, backups, revisions and local HTTP commands. The renderer client and character, ownership, opportunity and eligibility modules live in `public/factory/`. The standalone `factory.html` document shares navigation and styling with the existing explorer. The plan retains its existing storage key with an optional assignment map. Unit, local-protocol, packaged UI and native updater smokes exercise the new data.

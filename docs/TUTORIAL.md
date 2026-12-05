@@ -56,6 +56,16 @@ Under **Buy or make components**, select a recipe for a component you want to pr
 
 In **Material shopping list**, enter the quantity you already own under **Owned**. **Cash required** falls as you supply your own materials. Estimated profit still counts those materials at their auction value. Click **Copy shopping list** to take the outstanding quantities into the game.
 
+## Set up My Factory
+
+Open **My Factory → Characters → Add character**. Give each character an account label, realm, region, ruleset and faction. A shared physical realm matters even when several realms use the same price feed. Add professions one at a time and enter their current and maximum skills, such as a Hunter with Herbalism and Skinning, an Alchemist with Leatherworking, and a Tailor with Enchanting. Leave unobserved values blank. Open **Tools, stations and progression** to record available crafting stations, tools, reputation and cooldowns. An archived profile keeps its recipes. Enable **Include archived** to restore it or permanently delete it.
+
+Open **Known recipes**, select a character, then search by name or catalog ID. Choose **Learned** or **Not learned** on an individual recipe. To make a bulk change, filter by profession, select a page or all matching recipes, choose the new state and confirm the count. Select **Unknown** to clear a manual assertion. Profession skill alone cannot establish which recipes the character learned. Recipe IDs removed from a later catalog remain visible under **Retired recipes**.
+
+Open **Opportunities** and choose the character's faction house or Blackwater. The dashboard compares one craft at the selected house using the same overhead and output basis as the explorer. **Best eligible opportunities** requires a profitable quote and no recorded blockers. A second list explains missing requirements and unknown prerequisites. Cooldown recipes and explicitly unlearned profitable recipes have their own lists. Choose **Add to plan** to assign an eligible recipe to the selected character. The market explorer also has character filters and supports unassigned planning.
+
+Choose **Factory data → Export JSON** to move or back up your characters and recipe ownership. **Import JSON** validates the file before replacing your local factory. **Restore backup** retrieves the previous local save. Market favorites and the draft production plan use your existing desktop profile.
+
 ## Let the app handle the next update
 
 Leave Goblinworks running or minimized. For background updates, select **Market → Keep updating when window closes**. Use **Show Goblinworks** in the menu bar or system tray to reopen it. **Quit Goblinworks** ends background updates. To start it when you sign in, enable **Market → Open at login** after moving the app to its permanent location.

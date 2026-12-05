@@ -8,3 +8,9 @@ Baseline audit started from 1.1.0-alpha.4. This document records the changes and
 - Marketplace, plan and tooltip labels distinguish a verified listing from inferred sales and display the snapshot context.
 - Catalog schema v2 adds requirement evidence to the master recipe records.
 - Added packaged UI smoke coverage for Favorites → recipe detail → Production plan, changing craft quantities and entering owned stock.
+
+## 1.2 character ownership
+
+- Added local character profiles, account and realm identities, profession skills, and searchable learned, unlearned and unknown recipes.
+- My Factory shows character opportunities and unlock requirements. Explorer filters and optional planner assignments use the same eligibility checks.
+- Added revision-checked local storage with JSON export, validated restore and recovery from the previous saved document.

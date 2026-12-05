@@ -29,3 +29,17 @@ The warehouse must keep account/realm, region, ruleset and faction identity alon
 ## Planned character contract
 
 A profile has a stable internal `id`, a local `account` label, `name`, `region`, `realm`, `ruleset` and `faction`. Other fields include `race`, `className`, `level`, `roles`, `goldCopper`, `reputations`, `perks`, `tools`, `stations`, `cooldowns`, `lastSync` and `archived`. Profession records contain `name`, `kind`, `skill`, `maxSkill` and `specialization`. A `recipes` map tracks explicit learned and not-learned states by catalog ID. Missing keys mean unknown. User-edited fields take precedence over later game observations. UTC timestamps describe observations and cooldown expiry.
+
+## Character milestone
+
+The local factory API uses three explicit commands for edits, document import and restoring the previous save. Changes include the last revision observed in the renderer. The main process validates and serializes each write. On a conflict, the renderer reloads the winning state and presents the conflict before a user retries. The protocol reads JSON through a bounded stream and rejects cross-site requests to personal data. Each page uses the same factory client. The draft production plan continues to live beside favorites in the existing browser profile.
+
+Eligibility has separate ownership, unlock and temporary constraint results. A positive result describes the requirements the catalog and character can substantiate. Absent client metadata lowers confidence and an explicit unmet condition can block a known recipe. Imported recipe IDs can outlive a catalog version.
+
+### Saved profiles and recovery
+
+The desktop writes `factory/profile.json` in the application's user-data folder. Successful edits keep the previous validated revision in `factory/previous.json`. Both files use same-directory temporary files and atomic replacement. Restoring an export or the previous revision is itself a reversible edit. The restore action does not change favorites, market selections or draft plans.
+
+After a restart, a missing or damaged profile can recover automatically from a valid previous revision. Goblinworks preserves the exact damaged bytes under `factory/profile-damaged-<id>.json` before replacing the live file. If both copies are damaged, or a newer app created the profile, Goblinworks reports a read error and leaves the files intact. Version 1 is the first roster document schema.
+
+If the primary profile is malformed and the previous save validates, the store keeps a byte-for-byte copy of the damaged document before restoring the previous save. A newer unsupported schema, an oversized file or a filesystem permission error requires attention and leaves the existing document in place.

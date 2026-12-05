@@ -1,3 +1,4 @@
+import {characterLabel} from './factory/eligibility.js';
 import { iconURL } from './data.js';
 import { icon } from './icons.js';
 import {afterFee} from './production.js';
@@ -81,10 +82,28 @@ function line(label, value, sub = '') {
   return `<div class="rd-line"><dt>${label}${sub ? `<small>${sub}</small>` : ''}</dt><dd>${value}</dd></div>`;
 }
 
-export function renderDetail(container, row, {saved = false, onToggle, basis = 'recent', catalog, recipe, onAdd, onTime, onOverhead, timingOverride, pending, limitedDepth, imported} = {}) {
+function factoryDetail(characters,recipe) {
+  if (!characters) return '';
+  const count=characters.filter(({result})=>result.eligible===true).length;
+  const known=characters.filter(({result})=>result.learned===true).length;
+  const rows=characters.map(({character,result})=>{
+    const profession=character.professions.find(p=>p.name===recipe.profession);
+    const skill=profession ? recipe.profession+' '+(profession.skill??'?')+' / '+(profession.maxSkill??'?') : '';
+    const status=result.eligible===true?'Eligible on recorded requirements':result.learned===true?'Learned':result.learned===false?'Not learned':'Ownership unknown';
+    return '<li><strong>'+escapeText(characterLabel(character))+'</strong><p>'+escapeText([status,skill].filter(Boolean).join(' · '))+'</p>'+
+      [result.permanent.length?'Unlocks · '+result.permanent.join(' '):'',result.temporary.length?'Production · '+result.temporary.join(' '):''].filter(Boolean).map(reason=>'<p>'+escapeText(reason)+'</p>').join('')+'</li>';
+  }).join('');
+  const warnings=[...new Set(characters.flatMap(({result})=>result.warnings))];
+  return '<details class="rd-market rd-factory"><summary>My factory · '+known+' learned · '+count+' eligible</summary>'+
+    (rows?'<ul class="rd-owners">'+rows+'</ul>':'<p class="rd-footnote">No active characters in this auction house. Add a profile in My Factory.</p>')+
+    warnings.map(w=>'<p class="rd-footnote">'+escapeText(w)+'</p>').join('')+'</details>';
+}
+export function renderDetail(container, row, {saved = false, onToggle, basis = 'recent', catalog, recipe, onAdd, onTime, onOverhead, timingOverride, pending, limitedDepth, imported, characters} = {}) {
   const restore = container.contains(document.activeElement) && document.activeElement.matches('.rd-bookmark');
   const sameRecipe = container.dataset.rdKey === row?.key;
-  const activityOpen = sameRecipe && container.querySelector('.rd-market:not(.rd-timing)')?.open;
+  const activityOpen = sameRecipe && container.querySelector('.rd-market:not(.rd-timing):not(.rd-factory)')?.open;
+  const factoryOpen = sameRecipe && container.querySelector('.rd-factory')?.open;
+  const assigned = sameRecipe && container.querySelector('.rd-assignee')?.value;
   const timingOpen = sameRecipe && container.querySelector('.rd-timing')?.open;
   const timeField=container.querySelector('.rd-seconds');
   const editingTime=sameRecipe && timeField===document.activeElement;
@@ -120,6 +139,8 @@ export function renderDetail(container, row, {saved = false, onToggle, basis = '
       <strong>${Number.isFinite(profit) ? coins(profit, true) : 'Unpriced'}</strong>
       <div class="rd-batch">${batch}${row.yield_variable ? ' · minimum yield' : ''}</div>
     </div>
+    ${factoryDetail(characters,recipe)}
+    ${characters?.some(({result})=>result.eligible===true)?`<label class="rd-time">Assign craft to<select class="rd-assignee"><option value="">Unassigned</option>${characters.filter(({result})=>result.eligible===true).map(({character})=>'<option value="'+escapeText(character.id)+'" '+(character.id===assigned?'selected':'')+'>'+escapeText(characterLabel(character))+'</option>').join('')}</select></label>`:''}
     ${onAdd?`<button class="rd-add" type="button">${icon('plus')} Add to production plan</button>`:''}
     <div class="rd-section"><h4>Cost breakdown</h4>
     <dl class="rd-lines">${line('Estimated gross sale', coins(gross), means)}
@@ -142,9 +163,10 @@ export function renderDetail(container, row, {saved = false, onToggle, basis = '
       ${line('Inferred mean price (24h)', coins(row.inferred_mean_sale_copper))}</dl>
     </details>
   </section>`;
+  if(factoryOpen && container.querySelector('.rd-factory')) container.querySelector('.rd-factory').open=true;
   const toggle = container.querySelector('.rd-bookmark');
   toggle.addEventListener('click', () => onToggle?.(row));
-  container.querySelector('.rd-add')?.addEventListener('click',()=>onAdd?.());
+  container.querySelector('.rd-add')?.addEventListener('click',()=>onAdd?.(container.querySelector('.rd-assignee')?.value||''));
   const overhead=container.querySelector('.rd-extra');
   overhead?.addEventListener('change',()=>{
     if (!overhead.validity.valid) {overhead.reportValidity();return;}

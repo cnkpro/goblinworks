@@ -1,5 +1,6 @@
 import {priceRecipe,ingredientQuote,saleQuote} from './production.js';
 import {createPlanDepth} from './plan-depth.js';
+import {characterMatchesMarket,characterLabel,evaluateEligibility} from './factory/eligibility.js';
 
 const storageKey='goblinworks:production-plan:v1';
 const maxCrafts=10000;
@@ -50,8 +51,8 @@ function readPlan() {
   try {
     const raw=JSON.parse(localStorage.getItem(storageKey))||{};
     const dict=value=>value && typeof value==='object'&&!Array.isArray(value)?value:{};
-    return {lines:dict(raw.lines), stock:dict(raw.stock), methods:dict(raw.methods)};
-  } catch {return {lines:{},stock:{},methods:{}};}
+    return {lines:dict(raw.lines), stock:dict(raw.stock), methods:dict(raw.methods), assignments:dict(raw.assignments)};
+  } catch {return {lines:{},stock:{},methods:{},assignments:{}};}
 }
 
 // A cycle needs starting stock and craft ordering; aggregate flow by itself cannot prove feasibility.
@@ -199,7 +200,7 @@ export function calculatePlan(state,catalog,market,basis,lookup=optionsFor(catal
     overhead,proceeds,proceedsKnown,planningIssues,profit:profitFor(fullCost),profitEstimate:profitFor(fullCostEstimate),demandOK:demandGaps.size===0};
 }
 
-export function createProductionPlan(host,{onChange=()=>{},onDepth=()=>{},request}={}) {
+export function createProductionPlan(host,{onChange=()=>{},onDepth=()=>{},request,getCharacters=()=>[]}={}) {
   const state=readPlan();
   let catalog=null,lookup=null,market=null,basis='recent',context='',value=null,notice='',deferred=false;
   const depth=createPlanDepth({request,onChange:(source,improved)=>{
@@ -246,11 +247,24 @@ export function createProductionPlan(host,{onChange=()=>{},onDepth=()=>{},reques
     const detail=m.assumedUnit!==null?num(remaining)+' estimated at '+money(m.assumedUnit)+' each':escapeText(m.reason);
     return amount+'<small class="pl-price-detail">'+progress+'</small><small class="pl-price-detail">'+detail+'</small>';
   }
+  function assignmentField(line) {
+    const owner=state.assignments[line.id], people=getCharacters();
+    const eligible=line.recipe?people.filter(c=>characterMatchesMarket(c,market) && evaluateEligibility(c,line.recipe).eligible===true):[];
+    const options=eligible.map(c=>'<option value="'+escapeText(c.id)+'" '+(owner===c.id?'selected':'')+'>'+escapeText(characterLabel(c))+'</option>');
+    let message='';
+    if(owner && !eligible.some(c=>c.id===owner)){
+      const c=people.find(c=>c.id===owner);
+      const reason=!c?'Profile unavailable':c.archived?'Character archived':!characterMatchesMarket(c,market)?'Outside this auction house':evaluateEligibility(c,line.recipe,{recipeId:line.id}).blockers.join(' ');
+      options.push('<option selected disabled value="'+escapeText(owner)+'">'+escapeText(c?characterLabel(c):'Unknown character')+'</option>');
+      message='<small class="pl-price-detail">'+escapeText(reason)+'</small>';
+    }
+    return '<label class="pl-assignment">Assigned to <select data-assignee="'+escapeText(line.id)+'"><option value="">Unassigned</option>'+options.join('')+'</select></label>'+message;
+  }
   function render(){
     deferred=false;
     const expanded=host.querySelector('.pl-components')?.open===true;
     const active=host.ownerDocument.activeElement;
-    const focusKey=host.contains(active) && ['data-owned','data-quantity','data-source'].find(attr=>active.hasAttribute(attr));
+    const focusKey=host.contains(active) && ['data-owned','data-quantity','data-source','data-assignee'].find(attr=>active.hasAttribute(attr));
     const focusValue=focusKey && active.getAttribute(focusKey);
     const n=size();
     const header='<div class="pl-heading"><div><h2>Production plan</h2><p>Combine crafts, choose components and price one shopping list.</p></div><span class="counter">'+n+'</span></div>';
@@ -278,7 +292,7 @@ export function createProductionPlan(host,{onChange=()=>{},onDepth=()=>{},reques
       const allocation=l.internalUsed?'<small>'+num(l.internalUsed)+' used in plan · '+num(l.externalUnits)+' to sell</small>':'';
       const yieldNote=l.recipe?.yield_variable?' · minimum yield':'';
       const recipeNote=!l.recipe?.materials?.length?' · Ingredient list unavailable':'';
-      return '<tr><td><strong>'+title+'</strong><small>'+escapeText(l.recipe?.profession||'Unavailable recipe')+recipeNote+'</small></td><td><input aria-label="Crafts of '+title+'" data-quantity="'+escapeText(l.id)+'" type="number" min="1" max="'+maxCrafts+'" value="'+l.crafts+'"></td><td>'+(Number.isFinite(l.row?.units_made)?num(l.row.units_made)+yieldNote:'—')+allocation+'</td><td>'+money(l.proceeds)+note+'</td><td><button class="pl-remove" data-remove="'+escapeText(l.id)+'" aria-label="Remove '+title+'">Remove</button></td></tr>';
+      return '<tr><td><strong>'+title+'</strong><small>'+escapeText(l.recipe?.profession||'Unavailable recipe')+recipeNote+'</small>'+assignmentField(l)+'</td><td><input aria-label="Crafts of '+title+'" data-quantity="'+escapeText(l.id)+'" type="number" min="1" max="'+maxCrafts+'" value="'+l.crafts+'"></td><td>'+(Number.isFinite(l.row?.units_made)?num(l.row.units_made)+yieldNote:'—')+allocation+'</td><td>'+money(l.proceeds)+note+'</td><td><button class="pl-remove" data-remove="'+escapeText(l.id)+'" aria-label="Remove '+title+'">Remove</button></td></tr>';
     }).join('');
     const mats=shopping.map(m=>{
       const item=book.items[m.id];
@@ -302,16 +316,23 @@ export function createProductionPlan(host,{onChange=()=>{},onDepth=()=>{},reques
       if(!el.value||!el.checkValidity()||!Number.isSafeInteger(Number(el.value))){el.reportValidity();return;}
       if(el.hasAttribute('data-quantity'))state.lines[el.dataset.quantity]=Number(el.value);
       else if(market){const k=market.region+':'+market.house_id;state.stock[k]??={};state.stock[k][el.dataset.owned]=Number(el.value);}
+    } else if(el.matches('[data-assignee]')) {
+      const id=el.dataset.assignee;
+      const c=getCharacters().find(c=>c.id===el.value);
+      if(el.value && (!characterMatchesMarket(c,market)||evaluateEligibility(c,lookup?.byId.get(id)).eligible!==true)){
+        notice='This assignment is unavailable. Check the character’s requirements.';render();return;
+      }
+      if(el.value)state.assignments[id]=el.value;else delete state.assignments[id];
     } else if(el.matches('[data-source]')) state.methods[el.dataset.source]=el.value;
     else return;
-    const attr=el.hasAttribute('data-owned')?'data-owned':el.hasAttribute('data-quantity')?'data-quantity':'data-source';
+    const attr=el.hasAttribute('data-owned')?'data-owned':el.hasAttribute('data-quantity')?'data-quantity':el.hasAttribute('data-assignee')?'data-assignee':'data-source';
     const target=el.getAttribute(attr);change();
     const replacement=[...host.querySelectorAll('['+attr+']')].find(x=>x.getAttribute(attr)===target);
     replacement?.focus({preventScroll:true});
   });
   host.addEventListener('click',async e=>{
     const remove=e.target.closest('[data-remove]');
-    if(remove){delete state.lines[remove.dataset.remove];change();return;}
+    if(remove){delete state.lines[remove.dataset.remove];delete state.assignments[remove.dataset.remove];change();return;}
     if(!e.target.closest('[data-copy]')||!value)return;
     if(value.planningIssues.length){notice=value.planningIssues[0];render();return;}
     const text=value.shopping.filter(m=>m.buy>0).map(m=>m.buy+' × '+m.name).join('\n');
@@ -322,7 +343,14 @@ export function createProductionPlan(host,{onChange=()=>{},onDepth=()=>{},reques
     }
   });
   return {
-    add(id,qty=1){if(typeof id!=='string'||!count(qty,maxCrafts)||qty<1)return;state.lines[id]=Math.min(maxCrafts,(safeQty(state.lines[id],maxCrafts))+qty);notice='';change();},
+    add(id,qty=1,characterId=''){
+      if(typeof id!=='string'||!count(qty,maxCrafts)||qty<1)return false;
+      const previous=safeQty(state.lines[id],maxCrafts);
+      if(previous+qty>maxCrafts || (previous>0 && (state.assignments[id]||'')!==(characterId||'')))return false;
+      state.lines[id]=previous+qty;
+      if(characterId)state.assignments[id]=characterId;
+      notice='';change();return true;
+    },
     setMarket(next,nextMarket,nextBasis='recent',nextContext=''){
       if(next===catalog && nextMarket===market && nextBasis===basis && nextContext===context){if(deferred)refresh();else checkDepth();return;}
       if(next!==catalog){catalog=next;lookup=catalog?optionsFor(catalog):null;}

@@ -12,7 +12,7 @@
 <a class="skip" href="#results">Skip to recipes</a>
 <header class="mast"><div class="mast-inner">
 <a class="brand" href="#explorer" aria-label="Goblinworks market explorer"><img src="assets/mark.svg" width="38" height="38" alt=""><span>Goblinworks</span></a>
-<nav aria-label="Main"><button class="nav-tab active" id="explorer-nav" aria-current="page"><i data-icon="list"></i>Market explorer</button><button class="nav-tab" id="watch-nav"><i data-icon="star"></i>Favorites <span id="watch-count">0</span></button><button class="nav-tab" id="plan-nav"><i data-icon="plan"></i>Production plan <span id="plan-count">0</span></button></nav>
+<nav aria-label="Main"><button class="nav-tab active" id="explorer-nav" aria-current="page"><i data-icon="list"></i>Market explorer</button><button class="nav-tab" id="watch-nav"><i data-icon="star"></i>Favorites <span id="watch-count">0</span></button><button class="nav-tab" id="plan-nav"><i data-icon="plan"></i>Production plan <span id="plan-count">0</span></button><a class="nav-tab factory-link" href="/factory.html">My Factory</a></nav>
 <div class="mast-actions"><button class="import-btn" id="open-addon" aria-haspopup="dialog"><i data-icon="hammer"></i>WoW addon</button><button class="import-btn" id="updates"><i data-icon="clock"></i><span>Data updates</span></button></div></div></header>
 <main class="wrap">
 <section class="hero" aria-labelledby="page-title"><div class="hero-content">
@@ -36,6 +36,8 @@
 <label><span>Auction house</span><select id="house" aria-label="Auction house"></select></label>
 <label><span>Sale estimate <button class="info-small" id="basis-help" type="button" aria-label="Explain sell price basis"><i data-icon="info"></i></button></span><select id="basis" aria-label="Sell price basis"></select></label>
 <label id="batch-label"><span>Crafts per batch</span><input id="crafts" type="number" value="1" min="1" max="10000" step="1" inputmode="numeric"></label>
+<label id="factory-filter-label"><span>My factory</span><select id="factory-filter"><option value="all">All recipes</option><option value="known">My known recipes</option><option value="eligible">Craftable by my characters</option><option value="character">Craftable by selected character</option><option value="profitable-known">Profitable known recipes</option><option value="unowned">Unowned recipes</option><option value="missing">Missing requirements</option></select></label>
+<label id="factory-character-label" hidden><span>Character</span><select id="factory-character"></select></label>
 </section>
 <div class="main-grid" id="explorer-grid">
 <section class="results panel" id="results" aria-labelledby="result-title" tabindex="-1">

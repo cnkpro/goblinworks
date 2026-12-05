@@ -8,6 +8,7 @@ import {tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
 import {fileURLToPath} from 'node:url';
+import {createFactoryStore} from '../desktop/factory/storage.mjs';
 import {createUpdateInstaller} from '../desktop/update-install.mjs';
 
 const script = fileURLToPath(import.meta.url);
@@ -41,6 +42,13 @@ async function verify(platform, arch) {
     await writeFile(join(installed,asar),'previous app contents for the installation test');
     await writeFile(join(extras,'friends personal notes.txt'),'preserve');
     await writeFile(join(profile,'saved settings.txt'),'preserve');
+    const factory = createFactoryStore({userData:profile});
+    const roster = await factory.change(0,'saveCharacter',{character:{
+      account:'Smoke', name:'Testing', realm:'Example', region:'EU', ruleset:'PvP', faction:'Horde',
+    }});
+    const beforeUpdate = await factory.change(roster.revision,'setOwnership',{
+      id:roster.characters[0].id, recipeIds:['Cooking:2538'], state:'learned',
+    });
     // Only the child waits for the helper handshake. The helper must then
     // detect that child's real exit before replacing the app.
     run(process.execPath,[script,'--stage',profile,exe,zip,version]);
@@ -54,6 +62,7 @@ async function verify(platform, arch) {
       await delay(250);
     }
     assert.equal(sha(await readFile(join(installed,asar))),expected);
+    assert.deepEqual(await createFactoryStore({userData:profile}).read(), beforeUpdate);
     assert.equal(await readFile(join(profile,'saved settings.txt'),'utf8'),'preserve');
     assert.equal(await readFile(join(extras,'friends personal notes.txt'),'utf8'),'preserve');
     // The full packaged smoke checks game-addon installation and setup too.

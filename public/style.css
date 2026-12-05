@@ -284,3 +284,14 @@ dialog::backdrop { background:rgba(5,12,8,.78); }
   .mast-actions { gap:4px; }.mast-actions .import-btn { padding:6px; }.mast-actions .import-btn svg { display:none; }
   .addon-fields { grid-template-columns:1fr; }
 }
+
+.mast a.factory-link { text-decoration:none; white-space:nowrap; }
+@media (max-width:760px) {
+  .mast nav { overflow-x:auto; }
+}
+#factory-filter-label,#factory-character-label { grid-column:span 2; }
+.rd-owners { list-style:none; padding:0; margin:.6rem 0; }
+.rd-owners li { padding:.45rem 0; }
+.rd-owners p { margin:.15rem 0; color:var(--muted); font-size:.9rem; }
+.rd-assignee,.pl-assignment select { min-width:0; max-width:100%; }
+.pl-assignment { display:grid; gap:.3rem; padding:.45rem 0; width:fit-content; max-width:20rem; }

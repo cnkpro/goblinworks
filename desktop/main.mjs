@@ -2,6 +2,7 @@ import {app, BrowserWindow, dialog, Menu, nativeImage, powerMonitor, protocol, s
 import {mkdtempSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join, relative, resolve, sep} from 'node:path';
+import {createFactoryStore} from './factory/storage.mjs';
 import {createAddonBridge} from './addon-bridge.mjs';
 import {createMarketService} from './markets/index.mjs';
 import {createSoftwareUpdates} from './software-updates.mjs';
@@ -172,7 +173,8 @@ async function start() {
   software = createSoftwareUpdates({version:app.getVersion(), enabled:enableSoftwareUpdates,
     source:enableSoftwareUpdates ? createUpdateSource() : null, installer,
     cacheDir:join(userData,'software-updates','downloads')});
-  protocol.handle('app', createAppHandler({publicDir, service, addon, chooseAddonFolder, software, restartForUpdate}));
+  const factory = createFactoryStore({userData});
+  protocol.handle('app', createAppHandler({publicDir, service, addon, factory, chooseAddonFolder, software, restartForUpdate}));
   const localSession = session.defaultSession;
   localSession.setPermissionRequestHandler((webContents, permission, callback) => {
     callback(permission === 'clipboard-sanitized-write' && isDocument(webContents.getURL()));
