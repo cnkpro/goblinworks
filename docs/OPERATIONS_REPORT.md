@@ -35,6 +35,15 @@ The four-character integration fixture creates an EU PvP Horde hunter with Herba
 
 One belt uses four units of hunter-owned Rugged Leather, four bought Lesser Eternal Essence, two Living Essence, one Rugged Hide and one Deeprock Salt. The enchanter needs a Runed Truesilver Rod, the leatherworker needs access to a Tanning Rack and Salt Shaker. The plan retains one extra cured hide. The fixture expects three transfers, 870 copper in purchases and 142,500 copper in projected net sales. Buying the salt bypasses a two-hour remaining cooldown at the fixture's higher price. A second native UI scenario exercises a Ghostweave Vest plan and cross-character stock.
 
+With the fixture's synthetic market, the two strategies produce these estimates for one belt. The selected Horde house charges a 5% sale fee.
+
+| Strategy | Additional cash | Owned leather opportunity cost | Net external proceeds | Estimated economic profit | Active craft time |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Make the salt after its cooldown | 870c | 342c | 142,500c | 141,288c | 147.5 s |
+| Buy the salt now | 5,770c | 342c | 142,500c | 136,388c | 122.5 s |
+
+Buying saves 25 seconds of active crafting and bypasses two hours of remaining cooldown at an additional 4,900 copper. Both paths still require the other purchases and transfers. The historical cost of the owned leather remains unknown.
+
 Run `npm test` from the repository. Run both files in `tests/addon/` with Lua 5.1 or LuaJIT. Launch `npm start -- --smoke-test` to exercise the sandboxed renderer, local API and persistence in a disposable profile. For a platform bundle run `npm run package -- darwin arm64` followed by `npm run smoke -- darwin arm64`, substituting the supported platform and architecture. [Manual acceptance checklist](OPERATIONS_ACCEPTANCE.md)
 
 ## Changed files and boundaries
@@ -69,3 +78,9 @@ The public profession provider returned 2,494 source rows at the final source ch
 The final local gate passed 133 Node checks with one Windows-only skip, both Lua suites and the desktop Electron smoke. A separate Apple silicon packaged smoke and disposable native archive replacement both succeeded. The native UI exercised a saved proposal, explicit approval, cooldown observation, session checklist, repricing, manufacture, listing and deep-linked reopening. The order journey verified stock and case-specific cooldown reconciliation after actual completions and application restart. The Operations views also received a 375-pixel viewport check. These tests used disposable profiles and synthetic prices. [Native release workflow](https://github.com/cnkpro/goblinworks/actions/workflows/release.yml)
 
 The first 1.5 candidate exposed a Windows clock discrepancy during native testing. The released build stamps a blank confirmation time inside the desktop transaction. An explicit historical time still uses the selected time zone and must pass chronological checks. The rejected candidate tag remains in history. GitHub did not publish its bundles.
+
+## Published release verification
+
+All three native release jobs passed on 5 December 2026. Each built the bundle, launched the packaged desktop app and exercised the platform updater on a disposable installation. The public asset verifier downloaded each ZIP, matched its SHA-256 against both the manifest and GitHub release metadata, and inspected the executable, addon version, checklist command, tutorial and report. The live download page points to exactly these three archives. [Native build and install checks](https://github.com/cnkpro/goblinworks/actions/runs/47537133203) · [Published release](https://github.com/cnkpro/goblinworks/releases/tag/v1.3.0-alpha.4) · [Download page](https://cnkpro.github.io/goblinworks/)
+
+A separate Apple silicon test launched the previously released Alpha 1.3 app in a disposable profile and used its updater to install the public Alpha 1.5 archive on quit. The new app reopened the same character ID, learned recipe, favorite and gold balance. It migrated the profile from schema 2 to schema 4, refreshed the connected addon and retained the selected NA Blackwater market. This test machine had exhausted GitHub’s anonymous API quota. Its test harness used the signed-in GitHub CLI solely to retrieve public release metadata. Archive downloading, checksum verification and the native app/addon installation used the shipped update paths. Normal installations use anonymous GitHub access and retry an unavailable check later.
