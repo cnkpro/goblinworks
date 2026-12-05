@@ -2,6 +2,7 @@ import {app, BrowserWindow, dialog, Menu, nativeImage, powerMonitor, protocol, s
 import {mkdtempSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join, relative, resolve, sep} from 'node:path';
+import {createAddonBridge} from './addon-bridge.mjs';
 import {createMarketService} from './markets/index.mjs';
 import {createAppHandler, home, isDocument, isSourceLink} from './http.mjs';
 
@@ -18,7 +19,7 @@ protocol.registerSchemesAsPrivileged([{
   privileges:{standard:true, secure:true, supportFetchAPI:true, corsEnabled:true},
 }]);
 
-let mainWindow, tray, service, quitting = false, keepUpdating = false;
+let mainWindow, tray, service, addon, choosingFolder = false, quitting = false, keepUpdating = false;
 function showWindow() {
   if (mainWindow && !mainWindow.isDestroyed()) {
     if (mainWindow.isMinimized()) mainWindow.restore();
@@ -103,14 +104,39 @@ function updateMenus() {
   Menu.setApplicationMenu(Menu.buildFromTemplate(menu));
 }
 
+async function chooseAddonFolder() {
+  if (choosingFolder) throw new Error('The folder chooser is already open.');
+  if (smokeDir) {
+    const target = join(smokeDir, '_forever_', 'Interface', 'AddOns');
+    mkdirSync(target, {recursive:true});
+    return target;
+  }
+  choosingFolder = true;
+  try {
+    const {canceled, filePaths} = await dialog.showOpenDialog(mainWindow, {
+      title:'Choose your WoW Forever folder',
+      buttonLabel:'Use this folder',
+      properties:['openDirectory'],
+      message:'Select _forever_ or its Interface/AddOns folder.',
+    });
+    return canceled ? null : filePaths[0];
+  } finally { choosingFolder = false; }
+}
+
 async function start() {
   const publicDir = join(app.getAppPath(), 'public');
   const catalog = JSON.parse(readFileSync(join(publicDir, 'assets', 'catalog.json'), 'utf8'));
-  service = createMarketService({dataDir:join(userData, 'markets'), catalog});
+  const recipeItems = JSON.parse(readFileSync(join(publicDir, 'assets', 'recipe-items.json'), 'utf8'));
+  service = createMarketService({
+    dataDir:join(userData,'markets'), catalog,
+    onChange:()=>{ if (addon && !quitting) addon.sync().catch(error=>console.warn('Addon sync:',error.message)); },
+  });
+  addon = createAddonBridge({userData, addonDir:join(app.getAppPath(),'addon','Goblinworks'), catalog, service, recipeItems});
+  await addon.start();
   try { keepUpdating = JSON.parse(readFileSync(preferences, 'utf8')).keepUpdating === true; }
   catch (error) { if (error.code !== 'ENOENT') console.warn('Desktop preferences could not be read.'); }
 
-  protocol.handle('app', createAppHandler({publicDir, service}));
+  protocol.handle('app', createAppHandler({publicDir, service, addon, chooseAddonFolder}));
   const localSession = session.defaultSession;
   localSession.setPermissionRequestHandler((webContents, permission, callback) => {
     callback(permission === 'clipboard-sanitized-write' && isDocument(webContents.getURL()));
@@ -168,7 +194,7 @@ if (!app.requestSingleInstanceLock()) {
     quitting = true;
     if (!service) return;
     event.preventDefault();
-    Promise.resolve().then(()=>service.stop()).catch(error=>console.warn('Update shutdown:', error.message))
+    Promise.resolve().then(async()=>{ await service.stop(); await addon?.stop(); }).catch(error=>console.warn('Update shutdown:', error.message))
       .finally(()=>app.quit());
   });
   app.on('window-all-closed', quit);

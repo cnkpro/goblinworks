@@ -5,7 +5,7 @@
 | [Quest Murder Prices](https://github.com/RuslanMunasipov/quest-murder-prices) | Timestamped auction listings and visible lot depth for the EU and NA houses. |
 | [Auction House data](https://auctionhouse.tk.gg/data/) | Profession recipes, item metadata, market timestamps, current asks, and inferred 24-hour sales. |
 | [WoW Forever HQ Cooking](https://wowforeverhq.com/professions/cooking/) | Cross-check of the original Cooking recipes and their materials. |
-| [WoW client tables via Wago](https://wago.tools/db2/) | Cast times, cooldowns, item binding and yield metadata for the packaged catalog. |
+| [WoW client tables via Wago](https://wago.tools/db2/) | Recipe scroll teaching spells, cast times, cooldowns, item binding and yield metadata for the packaged catalog. |
 | [EVE ISK per Hour](https://eveiph.github.io/) | Inspiration for profit-per-time comparisons and the buy-or-make production plan. |
 | [Electron](https://github.com/electron/electron) | Cross-platform desktop runtime. Release packages include the Electron and Chromium notices. |
 

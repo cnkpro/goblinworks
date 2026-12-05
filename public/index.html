@@ -13,7 +13,7 @@
 <header class="mast"><div class="mast-inner">
 <a class="brand" href="#explorer" aria-label="Goblinworks market explorer"><img src="assets/mark.svg" width="38" height="38" alt=""><span>Goblinworks</span></a>
 <nav aria-label="Main"><button class="nav-tab active" id="explorer-nav" aria-current="page"><i data-icon="list"></i>Market explorer</button><button class="nav-tab" id="watch-nav"><i data-icon="star"></i>Favorites <span id="watch-count">0</span></button><button class="nav-tab" id="plan-nav"><i data-icon="plan"></i>Production plan <span id="plan-count">0</span></button></nav>
-<div class="mast-actions"><button class="import-btn" id="updates"><i data-icon="clock"></i><span>Data updates</span></button></div></div></header>
+<div class="mast-actions"><button class="import-btn" id="open-addon" aria-haspopup="dialog"><i data-icon="hammer"></i>WoW addon</button><button class="import-btn" id="updates"><i data-icon="clock"></i><span>Data updates</span></button></div></div></header>
 <main class="wrap">
 <section class="hero" aria-labelledby="page-title"><div class="hero-content">
 <div class="kicker"><span class="kicker-line"></span>World of Warcraft Forever</div>
@@ -52,6 +52,20 @@
 <footer><span class="footer-brand"><img src="assets/mark.svg" width="20" height="20" alt="">Goblinworks</span><button id="method" class="text-btn"><i data-icon="info"></i>Data &amp; calculations</button></footer>
 </main>
 <dialog id="recipe-dialog"><div class="dialog-shell"><button id="close-detail" class="dialog-close" aria-label="Close recipe details"><i data-icon="close"></i></button><div id="mobile-detail"></div></div></dialog>
+<dialog id="addon-dialog" aria-labelledby="addon-title"><div class="method-body addon-body">
+<button id="close-addon" class="dialog-close" aria-label="Close WoW addon settings"><i data-icon="close"></i></button>
+<h2 id="addon-title">WoW addon</h2>
+<p>Show one craft’s estimated profit in WoW Forever. Choose the market your character uses.</p>
+<div class="addon-fields">
+<label>Region<select id="addon-region"><option value="EU">Europe (EU)</option><option value="NA">North America (NA)</option></select></label>
+<label>Auction house<select id="addon-house"></select></label>
+<label>Sale estimate<select id="addon-basis"><option value="recent">Recent sales</option><option value="ask">Current ask</option></select></label>
+</div>
+<p class="addon-instruction" id="addon-instruction">Select your game’s <code>_forever_</code> folder or its <code>Interface/AddOns</code> folder to install the addon.</p>
+<div class="addon-actions"><button class="subtle-btn" id="addon-primary" disabled>Install and connect…</button><button class="text-btn" id="addon-folder" hidden>Change folder…</button><button class="text-btn" id="addon-disconnect" hidden>Disconnect</button></div>
+<p id="addon-feedback" role="status"></p><p id="addon-error" role="alert" hidden></p>
+<dl id="addon-status" hidden><dt>Connected folder</dt><dd id="addon-location"></dd><dt>Exported market</dt><dd id="addon-market"></dd><dt>Price snapshot</dt><dd id="addon-snapshot"></dd></dl>
+</div></dialog>
 <dialog id="method-dialog" aria-labelledby="method-title"><div class="method-body"><button id="close-method" class="dialog-close" aria-label="Close data and calculations"><i data-icon="close"></i></button>
 <h2 id="method-title">Data &amp; calculations</h2>
 <p id="source-current"></p>

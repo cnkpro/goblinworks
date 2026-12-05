@@ -39,7 +39,7 @@ export function isSourceLink(value) {
   try { return sourceLinks.has(new URL(value).href); } catch { return false; }
 }
 
-export function createAppHandler({publicDir, service}) {
+export function createAppHandler({publicDir, service, addon, chooseAddonFolder}) {
   const root = resolve(publicDir);
   return async request => {
     const url = appAddress(request.url);
@@ -48,6 +48,40 @@ export function createAppHandler({publicDir, service}) {
       new Response(head ? null : body, {status, headers:{...hardening, 'Content-Type':type, 'Cache-Control':'no-store'}});
     const json = (object, status) => response(JSON.stringify(object), status, media['.json']);
     if (!url) return response('Unknown application origin.', 403);
+    if (url.pathname.startsWith('/api/addon/')) {
+      const action = url.pathname.slice('/api/addon/'.length);
+      if (!addon) return json({error:'Addon connection unavailable.'}, 503);
+      if (action === 'status' && (request.method === 'GET' || head)) return json(await addon.status());
+      if (!['connect','configure','overheads','disconnect'].includes(action)) return response('Unknown addon action.', 404);
+      if (request.method !== 'POST') return response('Method not supported.', 405);
+      const origin = request.headers.get('Origin');
+      if ((origin && origin !== 'app://goblinworks') || request.headers.get('Sec-Fetch-Site') === 'cross-site') {
+        return response('Unknown application origin.', 403);
+      }
+      if (request.headers.get('Content-Type')?.split(';')[0] !== 'application/json') {
+        return json({error:'Expected JSON settings.'}, 415);
+      }
+      try {
+        const input = await request.text();
+        if (input.length > 512_000) return json({error:'Addon settings are too large.'}, 413);
+        const body = JSON.parse(input);
+        const keys = action === 'overheads' ? ['overheads'] : action === 'disconnect' ? [] : ['region','houseId','basis','overheads'];
+        if (!body || Array.isArray(body) || typeof body !== 'object' ||
+            Object.keys(body).some(key=>!keys.includes(key)) || keys.some(key=>!Object.hasOwn(body,key))) {
+          return json({error:'Invalid addon settings.'}, 400);
+        }
+        if (action === 'disconnect') return json(await addon.disconnect());
+        if (action === 'connect') {
+          const folder = await chooseAddonFolder();
+          if (!folder) return json({...await addon.status(), cancelled:true});
+          return json(await addon.connect(folder,body));
+        }
+        if (action === 'overheads' && !(await addon.status()).connected) return json(await addon.status());
+        return json(await addon.configure(body));
+      } catch (error) {
+        return json({error:error instanceof SyntaxError ? 'Invalid settings document.' : error.message}, 400);
+      }
+    }
     if (url.pathname === '/api/v2/refresh' && request.method === 'POST') {
       // The service coalesces overlapping scans. A manual request need not keep
       // the renderer waiting while all 24 upstream feeds are checked.

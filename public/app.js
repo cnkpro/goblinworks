@@ -1,3 +1,4 @@
+import {setupAddon} from './addon.js';
 import {parseReport} from './data.js';
 import {renderDetail, picture, coins, figures} from './detail.js';
 import {priceRecipe} from './production.js';
@@ -66,6 +67,11 @@ let generation=0,pricing=false,cache=new WeakMap(),lastFocusKey='',previousExpor
 const missingMarkets=new Map();
 const plan=createProductionPlan($('plan-host'),{onChange:()=>{$('plan-count').textContent=fmt.format(plan.count());}});
 const currentScope=()=>Object.fromEntries(scopeIds.map(id=>[id,$(id).value]));
+const addon = setupAddon({houses,overheads,currentMarket:()=>{
+  const scope=currentScope();
+  const match=[...houses].find(([,labels])=>labels[0]===scope.ruleset && labels[1]===scope.house);
+  return {region:scope.region==='NA'?'NA':'EU',houseId:match?.[0]??110,basis:$('basis').value};
+}});
 const prefsNow=()=>Object.fromEntries(listFields.map(id=>[id,$(id).value]));
 function saveSettings() {
   if (!imported) persist('preferences',{...prefsNow(),status:view==='favorites'?priorStatus:$('status').value});
@@ -259,6 +265,7 @@ function detail() {
     onOverhead:imported||!recipe?null:copper=>{
       if (copper>0) overheads[recipe.id]=copper;else delete overheads[recipe.id];
       persist('craft-overheads',overheads);cache=new WeakMap();reprice();
+      addon.updateOverheads().catch(error=>announce('Could not update addon crafting costs. '+error.message));
     },
     onTime:imported||!recipe?null:seconds=>{
       if (seconds===null) delete overrides[recipe.id]; else overrides[recipe.id]=seconds;

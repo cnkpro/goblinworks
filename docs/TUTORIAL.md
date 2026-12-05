@@ -40,6 +40,18 @@ Leave Goblinworks running or minimized. For background updates, select **Market 
 
 When the feeds disagree, Goblinworks checks the delayed houses about every five minutes. **Stale snapshot** identifies a retained matched book. **Limited auction depth** identifies a preview from one source that can verify only some purchase quantities. Offline, the last saved prices remain usable. After reconnecting, use **Data updates → Refresh prices now** if you want an immediate check.
 
+## 6. Put the profit estimate on your in-game recipes
+
+Open **WoW addon** in the desktop app. Choose the **Region**, **Auction house**, and **Sale estimate** you want to use in game. For a first comparison, choose the same house and basis in the desktop explorer and set **Crafts per batch** to 1. The addon quotes one craft, including its whole output and any **Extra cost per craft** you entered.
+
+Click **Install and connect…**. In the folder picker, select the WoW Forever game folder named `_forever_` or its `Interface/AddOns` folder. The app installs Goblinworks and writes the estimates for your chosen market. You can check the saved market, snapshot time, and export status in the same dialog.
+
+After the first install, restart the game, enable **Goblinworks** in the character selection screen’s **AddOns** list, and enter the world. Select a recipe in the built-in profession window or hover a recipe scroll you recognize. Its Goblinworks estimate uses your desktop house. If an input or sale is unpriced, the description explains why a profit estimate is unavailable. Use `/goblinworks` in chat to see which market snapshot the game loaded.
+
+The desktop app rewrites the export as prices change. Type `/reload` in game whenever you want the new numbers. A full game restart also loads them. To change the tooltip market, choose **WoW addon → Save market**, then `/reload`. Browsing other houses in the explorer does not switch the addon’s house.
+
+**To stop syncing**, choose **Disconnect** in **WoW addon**. The last export stays in your game folder. You can disable Goblinworks in the game’s AddOns list.
+
 ## If you need to troubleshoot
 
 **No recipes in the table.** Choose **All statuses**, clear search, and start with one craft. Look at **Data updates** to check whether the first market download has finished.

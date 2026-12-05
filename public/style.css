@@ -267,3 +267,20 @@ dialog::backdrop { background:rgba(5,12,8,.78); }
   .hero h1,.hero p { text-shadow:0 1px 5px #10160e; }
 }
 #refresh-feedback { margin-inline-start:.6rem; color:var(--muted); font-size:.94rem; }
+.mast-actions { gap:8px; }
+.addon-fields { display:grid; grid-template-columns:1fr 1.25fr; gap:12px; margin:18px 0; }
+.addon-fields label { display:grid; gap:5px; font-size:.94rem; font-weight:550; color:#d5decf; }
+.addon-fields select { width:100%; min-width:0; height:38px; }
+.addon-actions { display:flex; flex-wrap:wrap; gap:16px; align-items:center; }
+#addon-status { border-top:1px solid var(--line); padding-top:7px; }
+#addon-status dd { overflow-wrap:anywhere; }
+#addon-feedback:empty { display:none; }
+#addon-error { color:#f1bd96; }
+@media (max-width:980px) and (min-width:681px) {
+  .mast-inner { min-height:0; flex-wrap:wrap; gap:0 12px; align-items:center; padding-top:8px; }
+  .mast-actions { order:1; }.mast nav { order:2; width:100%; height:43px; }
+}
+@media (max-width:460px) {
+  .mast-actions { gap:4px; }.mast-actions .import-btn { padding:6px; }.mast-actions .import-btn svg { display:none; }
+  .addon-fields { grid-template-columns:1fr; }
+}

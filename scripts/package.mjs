@@ -21,14 +21,13 @@ function run(executable, args, options = {}) {
 }
 
 async function checksums() {
+  const files = Object.entries(targets).flatMap(([os, cpus]) => cpus.map(cpu => archiveName(os, cpu)));
+  files.push(`${product}-${metadata.version}-WoW-Addon.zip`);
   const entries = [];
-  for (const [os, cpus] of Object.entries(targets)) {
-    for (const cpu of cpus) {
-      const file = archiveName(os, cpu);
-      const digest = createHash('sha256');
-      for await (const chunk of createReadStream(path.join(release, file))) digest.update(chunk);
-      entries.push(`${digest.digest('hex')}  ${file}`);
-    }
+  for (const file of files) {
+    const digest = createHash('sha256');
+    for await (const chunk of createReadStream(path.join(release, file))) digest.update(chunk);
+    entries.push(`${digest.digest('hex')}  ${file}`);
   }
   await writeFile(path.join(release, 'SHA256SUMS.txt'), entries.join('\n') + '\n');
 }
@@ -44,6 +43,7 @@ function locations() {
 }
 
 async function copyGuides(destination) {
+  await cp(path.join(root, 'LICENSE'), path.join(destination, 'LICENSE-Goblinworks.txt'));
   await cp(path.join(root, 'README.md'), path.join(destination, 'README.md'));
   await cp(path.join(root, 'docs'), path.join(destination, 'docs'), {recursive: true});
 }
@@ -60,7 +60,7 @@ async function build() {
     // Repositories, user data and development dependencies stay out of packages.
     const {devDependencies, scripts, engines, ...appMetadata} = metadata;
     await writeFile(path.join(source, 'package.json'), JSON.stringify(appMetadata, null, 2));
-    await Promise.all(['desktop', 'public'].map(dir =>
+    await Promise.all(['desktop', 'public', 'addon'].map(dir =>
       cp(path.join(root, dir), path.join(source, dir), {recursive: true})
     ));
     await copyGuides(source);

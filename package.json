@@ -1,13 +1,15 @@
 {
   "name": "goblinworks",
   "productName": "Goblinworks",
-  "version": "1.0.0",
+  "version": "1.1.0-alpha.1",
   "private": true,
   "description": "A desktop production planner for WoW Forever auction markets",
   "author": "cnkpro",
   "main": "desktop/main.mjs",
   "type": "module",
-  "engines": {"node": ">=22.12.0"},
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "scripts": {
     "start": "electron .",
     "test": "node --test",
@@ -18,5 +20,6 @@
   "devDependencies": {
     "@electron/packager": "20.3.1",
     "electron": "45.6.1"
-  }
+  },
+  "license": "MIT"
 }
