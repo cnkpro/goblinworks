@@ -19,6 +19,7 @@ The macOS build uses ad-hoc signing and lacks Apple notarization. The Windows bu
 - Compare **2,493 recipes in 12 professions** across 24 auction houses in EU and NA. Each region has PvP, PvE, RP, and RP-PvP markets, each with Alliance, Horde, and neutral Blackwater houses.
 - Rank crafts by net profit, return on investment, gold per crafting hour, or estimated 24-hour sales volume. Inspect lot prices, crafting costs, sales assumptions, cast times, and cooldowns.
 - Favorite a recipe once and compare it across markets. Combine recipes in a production plan, choose to buy or craft components, enter owned stock, and copy one shopping list.
+- Price a batch across multiple auction lots. The planner automatically checks deeper commodity listings and shows which quantities have confirmed prices when a quote is incomplete.
 - Browse saved market snapshots offline. A timestamp and a reason identify delayed or incomplete data. Favorites and plans are local to the desktop profile.
 
 ## Your in-game market
@@ -56,7 +57,7 @@ npm run package -- darwin arm64
 npm run smoke -- darwin arm64
 ```
 
-Use `darwin x64` for Intel macOS and `win32 x64` for Windows. The GitHub release workflow builds and smoke-tests the three platform bundles and attaches them with `SHA256SUMS.txt` to a matching version tag such as `v1.1.0-alpha.2`. To upgrade, quit Goblinworks and replace the old application with the new release. Your profile is stored separately from the executable.
+Use `darwin x64` for Intel macOS and `win32 x64` for Windows. The GitHub release workflow builds and smoke-tests the three platform bundles and attaches them with `SHA256SUMS.txt` to a matching version tag such as `v1.1.0-alpha.3`. To upgrade, quit Goblinworks and replace the old application with the new release. Your profile is stored separately from the executable.
 
 ## License
 

@@ -17,3 +17,7 @@
 .pl-components p{font-size:.9rem;margin:10px 0}.pl-component{padding:7px 0}.pl-component small{display:block}.pl-component select{max-width:50%}
 .pl-shop-head{margin:18px 0 8px}.pl-shop-head h3{margin:0!important}.pl-notice{margin:8px 0}.pl-warning{margin:10px 0;color:#e8c987}
 @media(max-width:700px){.pl-metrics{grid-template-columns:1fr 1fr}.pl-scroll table{min-width:475px}.pl-metrics>div{padding:10px}.pl-heading,.pl-shop-head{align-items:flex-start}}
+.pl-caption,.pl-price-detail,.pl-market-status,.pl-depth-status{color:var(--muted);font-size:.8rem;line-height:1.45}
+.pl-caption,.pl-price-detail{display:block;margin-top:3px}.pl-incomplete{font-size:1.1rem}
+#plan-host .pl-scroll td .pl-price-detail{white-space:normal;max-width:31em}
+.pl-market-status,.pl-depth-status{margin:4px 0}.pl-depth-status:empty{display:none}

@@ -1,5 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { extname, resolve, relative, isAbsolute, sep } from 'node:path';
+import { createDepthReader } from './markets/depth.mjs';
+import { HOUSES } from './markets/feeds.mjs';
 
 export const home = 'app://goblinworks/';
 const sourceLinks = new Set([
@@ -39,7 +41,7 @@ export function isSourceLink(value) {
   try { return sourceLinks.has(new URL(value).href); } catch { return false; }
 }
 
-export function createAppHandler({publicDir, service, addon, chooseAddonFolder}) {
+export function createAppHandler({publicDir, service, addon, chooseAddonFolder, depthReader = createDepthReader()}) {
   const root = resolve(publicDir);
   return async request => {
     const url = appAddress(request.url);
@@ -92,6 +94,21 @@ export function createAppHandler({publicDir, service, addon, chooseAddonFolder})
 
     try {
       if (url.pathname === '/api/v2/status') return json(await service.status());
+      const depth = /^\/api\/v2\/markets\/(EU|NA)\/(\d{3})\/depth$/.exec(url.pathname);
+      if (depth) {
+        const region = depth[1], houseId = Number(depth[2]);
+        if (!HOUSES.includes(houseId)) return json({error:'Unknown auction house.'}, 404);
+        const rawIds = url.searchParams.get('items') || '';
+        const snapshot = url.searchParams.get('snapshot');
+        if (!snapshot || rawIds.length > 263 || !/^[1-9]\d{0,9}(,[1-9]\d{0,9}){0,23}$/.test(rawIds)) {
+          return json({error:'A snapshot and up to 24 item IDs are required.'}, 400);
+        }
+        const market = await service.getMarket(region, houseId);
+        if (!market || market.snapshot_utc !== snapshot) return json({items:{},error:'Market snapshot changed.'}, 409);
+        const ids = [...new Set(rawIds.split(',').map(Number))].filter(id => Object.hasOwn(market.items, id));
+        if (head || !ids.length) return json({items:{}});
+        return json(await depthReader.get(region, houseId, market, ids));
+      }
       const house = /^\/api\/v2\/markets\/(EU|NA)\/(\d{3})$/.exec(url.pathname);
       if (house) {
         const market = await service.getMarket(house[1], Number(house[2]));

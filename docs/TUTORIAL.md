@@ -50,6 +50,8 @@ Click the star beside a recipe, then open **Favorites**. Change houses to see ho
 
 Open the recipe in your chosen house and select **Add to production plan**. The **Production plan** tab opens for that market. Add another recipe the same way, or adjust the number of crafts in the plan. Shared ingredients are priced together against the available lots.
 
+A batch can use up the cheapest auctions even when one craft is easy to price. For stackable commodities, Goblinworks automatically checks more price levels from the same auction house and snapshot. If it finds enough units, the cash and profit figures update in place. If only some units have confirmed prices, the shopping list shows how many are covered. When enough units are listed, the plan can also show a provisional budget using the last visible price for the remainder. Higher-priced auctions can raise the actual cost.
+
 Under **Buy or make components**, select a recipe for a component you want to produce. Goblinworks expands one level of materials and rounds up to whole subcrafts. Excess output remains surplus. The plan leaves it out of projected sales.
 
 In **Material shopping list**, enter the quantity you already own under **Owned**. **Cash required** falls as you supply your own materials. Estimated profit still counts those materials at their auction value. Click **Copy shopping list** to take the outstanding quantities into the game.

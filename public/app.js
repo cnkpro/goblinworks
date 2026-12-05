@@ -65,7 +65,11 @@ let recipesById=new Map(), imported=null, beforeImport=null;
 let rows=[],visibleRows=[],shownRows=[],selected=null,page=1,view='explorer',priorStatus=$('status').value;
 let generation=0,pricing=false,cache=new WeakMap(),lastFocusKey='',previousExport='';
 const missingMarkets=new Map();
-const plan=createProductionPlan($('plan-host'),{onChange:()=>{$('plan-count').textContent=fmt.format(plan.count());}});
+let explorerScopeBeforePlan=null;
+const plan=createProductionPlan($('plan-host'),{
+  onChange:()=>{$('plan-count').textContent=fmt.format(plan.count());},
+  onDepth:market=>{if(view!=='plan' && !imported && feedState.markets.includes(market) && matches(market,currentScope()))reprice();}
+});
 const currentScope=()=>Object.fromEntries(scopeIds.map(id=>[id,$(id).value]));
 const addon = setupAddon({houses,overheads,currentMarket:()=>{
   const scope=currentScope();
@@ -74,7 +78,7 @@ const addon = setupAddon({houses,overheads,currentMarket:()=>{
 }});
 const prefsNow=()=>Object.fromEntries(listFields.map(id=>[id,$(id).value]));
 function saveSettings() {
-  if (!imported) persist('preferences',{...prefsNow(),status:view==='favorites'?priorStatus:$('status').value});
+  if (!imported) persist('preferences',{...prefsNow(),...(view==='plan'?explorerScopeBeforePlan:{}),status:view==='favorites'?priorStatus:$('status').value});
 }
 const matches=(row,scope)=>scopeIds.every(id=>scope[id]==='*'||row[id]===scope[id]);
 const favoriteId=row=>String(row.recipe_id || ('Cooking:'+row.recipe_spell_id));
@@ -139,8 +143,21 @@ function setProfession(preferred) {
 function setPlanMarket() {
   if (view!=='plan') return;
   const scope=currentScope();
-  const market=scopeIds.every(id=>scope[id]!=='*') ? selectedMarkets().find(m=>m.snapshot_utc) : null;
-  plan.setMarket(feedState.catalog,market||null,$('basis').value);
+  const id=[...houses].find(([,loc])=>loc[0]===scope.ruleset && loc[1]===scope.house)?.[0];
+  const key=scope.region+'|'+id;
+  if(!missingMarkets.has(key))missingMarkets.set(key,{...scope,house_id:id,snapshot_utc:null,items:{}});
+  const market=selectedMarkets().find(m=>m.snapshot_utc)||missingMarkets.get(key);
+  const meta=marketStates()[0];
+  let status='';
+  if(market.snapshot_utc){
+    const stale=meta?.pending || Date.now()-Date.parse(market.snapshot_utc)>2*3600000;
+    status=(stale?'Last available prices · ':'Snapshot · ')+utc(market.snapshot_utc);
+    if(meta?.pending)status+=meta.limited_depth?' · Limited auction depth. Matching feeds retry automatically.':' · Waiting for matching feeds. The plan updates automatically.';
+    if(feedState.error)status+=' · '+feedState.error;
+  }else if(feedState.error)status=feedState.error;
+  else if(meta?.pending)status='Waiting for matching auction feeds. The plan updates automatically.';
+  else status=feedState.loading||meta?.revision?'Loading this auction house…':'Waiting for the first auction snapshot.';
+  plan.setMarket(feedState.catalog,market,$('basis').value,status);
 }
 async function reprice() {
   const ticket=++generation;
@@ -153,7 +170,7 @@ async function reprice() {
     rows=imported.rows.filter(r=>matches(r,scope)&&[r.profession,'*'].includes(profession)&&(view!=='favorites'||favorites.has(favoriteId(r))));
     render();return;
   }
-  const catalog=feedState.catalog,markets=selectedMarkets();
+  const catalog=feedState.catalog,markets=selectedMarkets().map(plan.priceBook);
   if (!catalog || !markets.length) {pricing=feedState.loading;rows=[];render();return;}
   const recipes=catalog.recipes.filter(r=>(profession==='*'||r.profession===profession)&&(view!=='favorites'||favorites.has(String(r.id))));
   const crafts=Number($('crafts').value),basis=$('basis').value;
@@ -191,6 +208,7 @@ function updateCatalog(incoming) {
     if (!imported) setProfession(prefs.profession);
   }
   if (imported) return;
+  if(view==='plan'){setPlanMarket();sourceInfo();return;}
   if (previous.catalog!==incoming.catalog || !sameSeries(prevMarkets,selectedMarkets()) || !rows.length) reprice();
   else {
     sourceInfo();
@@ -210,6 +228,10 @@ function setNav() {
     $(id).classList.toggle('active',active);
     if (active) $(id).setAttribute('aria-current','page'); else $(id).removeAttribute('aria-current');
   }
+  for(const id of scopeIds){
+    const all=$(id).querySelector('option[value="*"]');
+    if(all){all.disabled=view==='plan';all.hidden=view==='plan';}
+  }
   $('explorer-grid').hidden=view==='plan'; $('plan-host').hidden=view!=='plan';
   document.querySelector('.stats').hidden=view==='plan';
   $('profession-label').hidden=view==='plan'; $('batch-label').hidden=view==='plan';
@@ -217,12 +239,26 @@ function setNav() {
   $('watch-count').textContent=fmt.format(favorites.size);
   $('plan-count').textContent=fmt.format(plan.count());
 }
-function navigate(target) {
+function navigate(target,recipeMarket=null) {
   if (target===view) return;
   if (target==='plan'&&imported) return;
   if (view==='favorites') $('status').value=priorStatus;
   if (target==='favorites') {priorStatus=$('status').value;$('status').value='all';}
-  view=target;page=1;selected=null;$('search').value='';setNav();reprice();
+  const previousScope=currentScope();
+  if(target==='plan'){
+    explorerScopeBeforePlan=previousScope;
+    const preferred=read('plan-market',null);
+    const concrete=scope=>scope&&scopeIds.every(id=>scope[id]!=='*' && Object.hasOwn(scopeLabels[id],scope[id]));
+    const chosen=[recipeMarket,previousScope,preferred,...selectedMarkets().filter(m=>m.snapshot_utc),...marketStates()].find(m=>concrete(m)&&matches(m,previousScope));
+    for(const id of scopeIds)$(id).value=chosen?.[id] || (previousScope[id]==='*'?defaults[id]:previousScope[id]);
+    persist('plan-market',currentScope());
+  }else if(view==='plan'&&explorerScopeBeforePlan){
+    for(const id of scopeIds)$(id).value=explorerScopeBeforePlan[id];
+    explorerScopeBeforePlan=null;
+  }
+  view=target;page=1;selected=null;$('search').value='';setNav();
+  if(scopeIds.some(id=>previousScope[id]!==currentScope()[id])){rows=[];feed.setScope(currentScope());}
+  reprice();
 }
 function totals() {
   const recipeIds=new Set(),profitable=new Set();let best=null;
@@ -276,8 +312,7 @@ function detail() {
     onAdd:imported||!recipe?null:()=>{
       const row=selected;plan.add(recipe.id,row.crafts);
       if ($('recipe-dialog').open) $('recipe-dialog').close();
-      for (const id of scopeIds) $(id).value=row[id];
-      saveSettings();feed.setScope(currentScope());navigate('plan');$('plan-nav').focus({preventScroll:true});
+      navigate('plan',row);$('plan-nav').focus({preventScroll:true});
     }
   };
   renderDetail($('detail-host'),selected,settings);
@@ -341,7 +376,7 @@ for (const id of listFields) $(id).addEventListener('change',()=>{
   if (id==='crafts') $('crafts').value=Math.min(10000,Math.max(1,Math.floor(Number($('crafts').value)||1)));
   if (['crafts','basis'].includes(id)) cache=new WeakMap();
   page=1;selected=null;saveSettings();announce('');
-  if (scopeIds.includes(id)&&!imported) {rows=[];feed.setScope(currentScope());}
+  if (scopeIds.includes(id)&&!imported) {if(view==='plan')persist('plan-market',currentScope());rows=[];feed.setScope(currentScope());}
   if (['sort','status'].includes(id)) render();else reprice();
 });
 $('search').addEventListener('input',()=>{page=1;render();});

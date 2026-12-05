@@ -9,19 +9,20 @@ const houseInfo = new Map([
 ]);
 
 function missing(reason) {
-  return {cost: null, reason, fills: [], purchased: 0};
+  return {cost: null, knownCost: 0, reason, fills: [], purchased: 0};
 }
 
-/** Buy the requested units from the visible lots, without extending prices into hidden depth. */
-export function ingredientQuote(itemId, quantity, market) {
+/** Price the visible fills. Only a fully covered purchase receives a total cost. */
+export function ingredientQuote(itemId, quantity, market, binding = null) {
   if (!nonnegative(quantity)) return missing('Invalid required quantity');
-  if (quantity === 0) return {cost: 0, reason: '', fills: [], purchased: 0};
+  if (quantity === 0) return {cost: 0, knownCost: 0, reason: '', fills: [], purchased: 0};
+  if (bindingNote(binding)) return missing('Bound material cannot be purchased at auction');
   const item = market?.items?.[itemId];
   if (!item || !positive(item.listed)) return missing('No listing');
-  if (quantity > item.listed) return missing(`Need ${quantity}, only ${item.listed} listed`);
   if (!['i', 'c'].includes(item.kind) || !Array.isArray(item.lots)) return missing('Missing auction depth');
 
-  let remaining = quantity, cost = 0, lastPrice = 0;
+  const target = Math.min(quantity, item.listed);
+  let remaining = target, cost = 0, lastPrice = 0;
   let indivisible = false;
   const fills = [];
   for (const lot of item.lots) {
@@ -42,10 +43,15 @@ export function ingredientQuote(itemId, quantity, market) {
     if (previous?.price === price) previous.quantity += take;
     else fills.push({price, quantity: take});
     remaining -= take;
-    if (remaining === 0) return {cost, reason: '', fills, purchased: quantity};
+    if (remaining === 0) break;
   }
-  if (indivisible) return missing('Whole-stack buyout unavailable for indivisible auction');
-  return missing(`Visible prices cover ${quantity - remaining} of ${quantity} required units`);
+  const purchased = target - remaining;
+  let reason = '';
+  if (quantity > item.listed) reason = `Need ${quantity}, only ${item.listed} listed`;
+  else if (purchased < quantity) reason = indivisible
+    ? 'Whole-stack buyout unavailable for indivisible auction'
+    : `Visible prices cover ${purchased} of ${quantity} required units`;
+  return {cost: purchased === quantity ? cost : null, knownCost: cost, reason, fills, purchased};
 }
 
 function bindingNote(binding) {
@@ -116,8 +122,7 @@ export function priceRecipe(recipe, catalog, market, {
     const label = `${need}x ${name} [${m.item}]`;
     let quote = missing('Missing required material amount');
     if (positive(m.count) && positive(crafts)) {
-      quote = bindingNote(catalog.items[m.item]?.binding) ? missing('Bound material cannot be purchased at auction')
-        : ingredientQuote(m.item, need, market);
+      quote = ingredientQuote(m.item, need, market, catalog.items[m.item]?.binding);
     }
     if (quote.cost === null || row.status === 'market_unavailable') {
       allMaterialsPriced = false;

@@ -46,6 +46,33 @@ test('navigation and binary assets stay within the application boundary', async 
   assert.equal(font.headers.get('content-type'), 'font/woff2');
 });
 
+test('planner depth reads only requested, known items in the selected house and snapshot', async () => {
+  const stamp = '2026-12-05T13:18:19.000Z';
+  const market = {snapshot_utc:stamp, items:{8959:{kind:'c'}}};
+  const calls = [];
+  const handle = createAppHandler({
+    publicDir, service:{getMarket:(region, houseId) => region === 'EU' && houseId === 113 ? market : null},
+    depthReader:{get:async (...args) => { calls.push(args); return {items:{8959:{lots:[[160,174]]}}}; }},
+  });
+  const request = (items, snapshot = stamp, method = 'GET', house = 'EU/113') => handle(
+    new Request(home + 'api/v2/markets/' + house + '/depth?' + new URLSearchParams({items, snapshot}), {method}));
+  assert.equal((await request('8959', 'old')).status, 409);
+  assert.equal((await request('8959', stamp, 'GET', 'NA/113')).status, 409);
+  assert.equal((await request('8959', stamp, 'GET', 'EU/999')).status, 404);
+  for (const invalid of ['', '0', '-1', '8959,NaN', '1,'.repeat(24) + '1']) {
+    assert.equal((await request(invalid)).status, 400);
+  }
+  assert.equal((await request('8959', '', 'GET')).status, 400);
+  assert.equal((await request('8959', stamp, 'POST')).status, 405);
+  const head = await request('8959', stamp, 'HEAD');
+  assert.equal(head.status, 200);
+  assert.equal(await head.text(), '');
+  assert.deepEqual(await (await request('9999')).json(), {items:{}});
+  assert.equal(calls.length, 0);
+  assert.deepEqual(await (await request('8959,9999,8959')).json(), {items:{8959:{lots:[[160,174]]}}});
+  assert.deepEqual(calls, [['EU',113,market,[8959]]]);
+});
+
 test('addon setup accepts validated settings, gets the directory from the native picker and handles cancel', async()=>{
   const settings={region:'NA',houseId:116,basis:'ask',overheads:{}};
   const calls=[];
