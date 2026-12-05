@@ -147,9 +147,15 @@ async function chooseAddonFolder() {
 async function start() {
   const enableSoftwareUpdates = app.isPackaged && !smoke && ['darwin','win32'].includes(process.platform);
   const installer = enableSoftwareUpdates ? createUpdateInstaller({userData}) : null;
-  if (installer && await installer.deferLaunchDuringInstall()) {
-    app.exit(0);
-    return;
+  if (installer) {
+    try {
+      if (await installer.deferLaunchDuringInstall()) {
+        app.exit(0);
+        return;
+      }
+    } catch (error) {
+      console.warn('Could not inspect previous update:', error.message);
+    }
   }
   const publicDir = join(app.getAppPath(), 'public');
   const catalog = JSON.parse(readFileSync(join(publicDir, 'assets', 'catalog.json'), 'utf8'));

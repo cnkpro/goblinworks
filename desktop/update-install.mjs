@@ -1,6 +1,6 @@
 import {execFile, spawn} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
-import {access, lstat, mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile} from 'node:fs/promises';
+import {access, copyFile, lstat, mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile} from 'node:fs/promises';
 import {basename, dirname, join, relative, resolve} from 'node:path';
 import {promisify} from 'node:util';
 import {setTimeout as delay} from 'node:timers/promises';
@@ -74,6 +74,7 @@ async function unpack(platform, archive, stage, version) {
     const bundle = join(expanded, 'Goblinworks');
     await access(join(bundle, 'Goblinworks.exe'));
     await access(join(bundle, 'resources', 'app.asar'));
+    await access(join(bundle, 'resources', 'GoblinworksUpdate.exe'));
     const toc = await readFile(join(bundle, 'WoW Addon','Goblinworks','Goblinworks.toc'), 'utf8');
     if (!toc.split(/\r?\n/).some(line => line.trim() === '## Version: '+version)) {
       throw new Error('The bundled WoW addon version differs from the GitHub release.');
@@ -122,7 +123,7 @@ export function createUpdateInstaller({userData, platform=process.platform, exec
         }
         // An abrupt shutdown may have interrupted a Windows multi-file update.
         // Keep the entire backup journal for the next helper to restore on exit.
-        recover = platform === 'win32' && await optionalRead(join(old,'files.json')) !== null;
+        recover = platform === 'win32' && await optionalRead(join(old,'files.txt')) !== null;
       }
       if (!recover) await rm(old, {recursive:true, force:true});
     }
@@ -157,11 +158,21 @@ export function createUpdateInstaller({userData, platform=process.platform, exec
     const env = {...process.env, GOBLIN_UPDATE_STAGE:stage, GOBLIN_UPDATE_TARGET:target,
       GOBLIN_UPDATE_RECOVER:recover?'1':'', GOBLIN_UPDATE_PARENT:String(process.pid), GOBLIN_UPDATE_RELAUNCH:relaunch?'1':'0', GOBLIN_UPDATE_ERROR:errorFile};
     const mac = platform === 'darwin';
-    const helper = await readFile(new URL(mac?'install-mac.sh':'install-windows.ps1',helperDir), 'utf8');
-    const command = mac ? '/bin/sh' : systemTool(join('WindowsPowerShell','v1.0','powershell.exe'));
-    // Only the fixed, bundled helper is command text. Paths travel unchanged in
-    // environment variables, including spaces, quotes, and shell metacharacters.
-    const args = mac ? ['-c', helper] : ['-NoLogo','-NoProfile','-NonInteractive','-Command',helper];
+    let command, args;
+    if (mac) {
+      const helper = await readFile(new URL('install-mac.sh',helperDir), 'utf8');
+      command = '/bin/sh';
+      // Paths travel unchanged in environment variables.
+      args = ['-c',helper];
+    } else {
+      // Windows cannot replace a running executable. Run a fresh copy of the
+      // trusted, bundled helper outside the installation directory.
+      command = join(userData, 'GoblinworksUpdate.exe');
+      const temp = command+'.'+randomUUID()+'.tmp';
+      await copyFile(join(target,'resources','GoblinworksUpdate.exe'),temp);
+      try { await rename(temp,command); } finally { await rm(temp,{force:true}); }
+      args = [];
+    }
     await writeFile(join(stage,'handed-off'), String(process.pid), {flag:recover?'w':'wx', mode:0o600});
     let child;
     try {
@@ -172,7 +183,8 @@ export function createUpdateInstaller({userData, platform=process.platform, exec
       const deadline = Date.now()+12_000;
       while (Number(await optionalRead(join(stage,'helper-pid'))) !== child.pid) {
         if (child.exitCode !== null || child.signalCode || Date.now() >= deadline) {
-          throw new Error('The system could not start the Goblinworks update installer.');
+          const reason = (await optionalRead(errorFile))?.trim().slice(0,600);
+          throw new Error(reason || 'The system could not start the Goblinworks update installer'+(child.exitCode!==null?' (exit '+child.exitCode+')':'')+'.');
         }
         await delay(50);
       }
@@ -196,7 +208,8 @@ export function createUpdateInstaller({userData, platform=process.platform, exec
     if (!(await optionalRead(pointer))) return false;
     const {stagingRoot} = await installation(platform, execPath);
     const stage = await recordedStage(stagingRoot);
-    if (!stage || await optionalRead(join(stage,'handed-off')) === null ||
+    if (!stage) { await rm(pointer, {force:true}); return false; }
+    if (await optionalRead(join(stage,'handed-off')) === null ||
         await optionalRead(join(stage,'completed')) !== null ||
         !running(Number(await optionalRead(join(stage,'helper-pid'))))) return false;
     try {

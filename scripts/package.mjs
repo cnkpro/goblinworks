@@ -124,6 +124,11 @@ async function build() {
       run('/usr/bin/ditto', ['-c', '-k', '--norsrc', '--noextattr', layout, tempArchive]);
     } else {
       await rename(packed, bundle);
+      const compiler = process.platform === 'win32'
+        ? path.join(process.env.SystemRoot,'Microsoft.NET','Framework64','v4.0.30319','csc.exe') : 'mcs';
+      const helper = path.join(bundle,'resources','GoblinworksUpdate.exe');
+      run(compiler,['-nologo','-optimize+','-target:winexe','-out:'+helper,
+        path.join(root,'desktop','update-helpers','InstallWindows.cs')]);
       await copyReleaseExtras(bundle, source);
       // Current Windows and macOS both ship bsdtar with ZIP support.
       run(process.platform === 'win32' ? 'tar.exe' : 'tar', ['-a', '-cf', tempArchive, '-C', layout, product]);

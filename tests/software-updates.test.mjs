@@ -76,3 +76,19 @@ test('failed lookups retry on schedule, current releases check hourly, source ru
   await off.start();await off.checkDue();await off.stop();
   assert.equal(off.status().phase,'unavailable');assert.equal(calls,3);
 });
+
+test('a deferred installer failure remains visible before an automatic retry',async()=>{
+  let now=0,calls=0;
+  const u=createSoftwareUpdates({
+    source:{find:()=>{calls++;return null;}},
+    installer:{readError:()=> 'Could not write to the app folder.'},
+    version,now:()=>now,
+  });
+  await u.start();
+  assert.equal(u.status().phase,'error');
+  assert.match(u.status().message,/app folder/);
+  await u.checkDue();assert.equal(calls,0);
+  now=15*60000;await u.checkDue();assert.equal(calls,1);
+  assert.equal(u.status().phase,'current');
+  await u.stop();
+});
