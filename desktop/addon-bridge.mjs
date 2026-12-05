@@ -76,7 +76,7 @@ async function installCode(source, target, allowNew) {
     if (!allowNew) throw new Error('The linked Goblinworks addon is missing. Connect its game folder again.');
     const staging = await mkdtemp(join(dirname(target), '.goblinworks-install-'));
     try {
-      await Promise.all(files.map(([name, data]) => writeFile(join(staging,name), data, {flag:'wx'})));
+      for (const [name, data] of files) await writeFile(join(staging,name), data, {flag:'wx'});
       await rename(staging, target);
     } finally { await rm(staging, {recursive:true, force:true}); }
     return;
@@ -121,6 +121,7 @@ function render(catalog, recipeItems, settings, book, state) {
   const rows = [], items = [];
   let priced = 0, label;
   for (const r of catalog.recipes) {
+    if (!Number.isSafeInteger(r.spell_id) || r.spell_id <= 0) throw new Error('The recipe catalog contains an invalid spell ID.');
     const row = priceRecipe(r, catalog, market, {basis:settings.basis, crafts:1, extraCostPerCraft:settings.overheads[r.id] || 0});
     label ??= [settings.region, row.ruleset, row.house].join(' · ');
     const data = ['spell=' + r.spell_id, 'name=' + luaString(r.name), 'profession=' + luaString(r.profession)];
@@ -210,9 +211,9 @@ export function createAddonBridge({userData, addonDir, catalog, recipeItems = {}
     return status();
   }
   function handle(task, propagate = true) {
+    if (closed) return queue.then(status);
     return enqueue(async () => {
       await load();
-      if (closed) return status();
       try { return await task(); }
       catch (error) {
         issue = error.message || 'The addon files could not be updated.';
@@ -252,6 +253,6 @@ export function createAddonBridge({userData, addonDir, catalog, recipeItems = {}
       previousKey = null; info = empty(); issue = null;
       return status();
     }),
-    async stop() { await queue; closed = true; }
+    async stop() { closed = true; await queue; }
   };
 }
