@@ -10,7 +10,7 @@ export function listedRecipes(catalog, character) {
 }
 
 const pageSize = 25;
-export function recipeDirectory(host, character, catalog, change, confirm) {
+export function recipeDirectory(host, character, catalog, change, confirm, prefs={}) {
   const recipes=listedRecipes(catalog,character);
   host.innerHTML='<div class="fx-filters"><label>Search recipes<input type="search" id="recipe-query" placeholder="Recipe name or ID"></label>'+
     '<label>Profession<select id="recipe-prof">'+options([['','All professions'],...sorted(recipes.map(r=>r.profession))],'')+'</select></label>'+
@@ -19,8 +19,12 @@ export function recipeDirectory(host, character, catalog, change, confirm) {
     '<div class="fx-actions"><label class="fx-label">Set selected recipes to<select id="bulk-state">'+options(stateNames,'learned')+'</select></label><button class="subtle-btn" id="apply-ownership" disabled>Apply to selected</button></div>'+
     '<div class="fx-filter-count" id="recipe-count" aria-live="polite"></div><ul class="fx-rows" id="knowledge-list"></ul><div class="fx-pages"><button class="subtle-btn" id="recipes-prev">Previous</button><span id="recipe-page"></span><button class="subtle-btn" id="recipes-next">Next</button></div>';
   const el=id=>host.querySelector('#'+id);
-  let page=1,selected=new Set(),filtered=[],visible=[],busy=false;
+  el('recipe-query').value=prefs.query||'';
+  el('recipe-prof').value=prefs.prof||'';
+  el('recipe-filter').value=prefs.state||'';
+  let page=prefs.page||1,selected=new Set(prefs.selected||[]),filtered=[],visible=[],busy=false;
   function selection() {
+    prefs.selected=[...selected];prefs.page=page;
     el('recipe-count').textContent=filtered.length.toLocaleString()+' matches · '+selected.size.toLocaleString()+' selected';
     el('apply-ownership').disabled=busy||!selected.size;
     el('clear-selection').disabled=!selected.size;
@@ -28,6 +32,7 @@ export function recipeDirectory(host, character, catalog, change, confirm) {
   }
   function draw() {
     const query=el('recipe-query').value.trim().toLowerCase(), profession=el('recipe-prof').value, state=el('recipe-filter').value;
+    Object.assign(prefs,{query:el('recipe-query').value,prof:profession,state});
     filtered=recipes.filter(r=>(!profession||r.profession===profession) && (!query||[r.name,r.id].some(s=>s.toLowerCase().includes(query))) &&
       (!state||(state==='retired'?r.retired:(character.recipes[r.id]||'unknown')===state)));
     page=Math.min(page,Math.max(1,Math.ceil(filtered.length/pageSize)));

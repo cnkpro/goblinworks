@@ -3,6 +3,7 @@ import {constants} from 'node:fs';
 import {copyFile,open,mkdir,readFile,rename,rm,stat} from 'node:fs/promises';
 import {join} from 'node:path';
 import {isDeepStrictEqual} from 'node:util';
+import {changeWarehouse,confirmTransferCatalog} from './warehouse.mjs';
 import {character,editable,emptyFactory,fields,id,list,maxFactoryBytes,oneOf,problem,recipeId,requireValue,schemaVersion,validateFactory,whole} from './validation.mjs';
 
 async function readJson(path, fallback) {
@@ -44,7 +45,7 @@ function hasObservation(value) {
   return typeof value!=='object' || Object.keys(value).length>0;
 }
 
-function applyChange(doc,action,payload) {
+function applyChange(doc,action,payload,catalog) {
   if(action==='saveCharacter') {
     fields(payload,['character'],'Character settings');
     const edit=payload.character;
@@ -54,7 +55,10 @@ function applyChange(doc,action,payload) {
     const pins=new Set(next.manualFields);
     for(const field of editable) {
       if(!Object.hasOwn(edit,field) || (old && isDeepStrictEqual(old[field],next[field])))continue;
-      if(hasObservation(next[field])) pins.add(field);
+      // Explicitly removing the last profession keeps the manual roster authoritative.
+      // An initially empty roster still means the player has not entered professions.
+      const clearedProfession=old && field==='professions' && Array.isArray(edit.professions) && old.professions.length>0;
+      if(hasObservation(next[field]) || clearedProfession) pins.add(field);
       else pins.delete(field);
     }
     next.manualFields=[...pins];
@@ -71,6 +75,8 @@ function applyChange(doc,action,payload) {
   if(action==='deleteCharacter') {
     fields(payload,['id'],'Delete settings');
     const row=findCharacter(doc,payload.id);
+    requireValue(!doc.inventory.some(entry=>entry.characterId===row.id),'Remove this character’s warehouse stock before deleting the character.',409);
+    doc.observations=doc.observations.filter(entry=>entry.characterId!==row.id);
     doc.characters.splice(doc.characters.indexOf(row),1);
     return;
   }
@@ -89,10 +95,11 @@ function applyChange(doc,action,payload) {
     row.manualFields=[...pins];
     return;
   }
+  if(changeWarehouse(doc,action,payload,catalog))return;
   throw problem('Unsupported factory action.',404);
 }
 
-export function createFactoryStore({userData}) {
+export function createFactoryStore({userData,catalog}) {
   const directory=join(userData,'factory');
   const live=join(directory,'profile.json'), previous=join(directory,'previous.json');
   let current, recovery=null, queue=Promise.resolve();
@@ -109,7 +116,15 @@ export function createFactoryStore({userData}) {
     try {
       raw=await readJson(live,undefined);
       if(raw!==undefined) {
-        current=validateFactory(raw);
+        const loaded=validateFactory(raw);
+        if(raw.schemaVersion!==loaded.schemaVersion) {
+          // Keep the original v1 bytes and revision when applying an additive upgrade.
+          const original=join(directory,'profile-schema-'+raw.schemaVersion+'.json');
+          try { await copyFile(live,original,constants.COPYFILE_EXCL); }
+          catch(error) { if(error.code!=='EEXIST')throw error; }
+          await atomicJson(live,loaded);
+        }
+        current=loaded;
         return current;
       }
     } catch(error) {
@@ -158,14 +173,19 @@ export function createFactoryStore({userData}) {
   }
   return {
     read:()=>enqueue(async()=>structuredClone(await load())),
+    revision:()=>enqueue(async()=>(await load()).revision),
     recovery:()=>structuredClone(recovery),
     change(expected,action,payload) {
       whole(expected,'Expected revision');
-      return commit(expected,doc=>applyChange(doc,action,payload));
+      return commit(expected,doc=>applyChange(doc,action,payload,catalog));
     },
     restore(expected,document) {
       whole(expected,'Expected revision');
-      return commit(expected,()=>validateFactory(document));
+      return commit(expected,()=>{
+        const restored=validateFactory(document);
+        confirmTransferCatalog(restored,restored.reservations,catalog);
+        return restored;
+      });
     },
     restoreBackup(expected) {
       whole(expected,'Expected revision');

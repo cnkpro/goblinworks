@@ -32,3 +32,18 @@ The milestone touches the desktop factory store, request handler and startup, th
 The tagged 1.1 release workflow passed on Apple silicon, Intel macOS and Windows x64, including a packaged launch and installed update on all three.
 
 The 1.2 suite passed 72 Node tests on Apple silicon with one Windows-only skip. The Lua suite and desktop smoke passed. The smoke created a fictional Hunter through the UI, restored their recipes and exercised a character-specific plan. A packaged native self-update preserved the factory document and reopened the replacement app.
+
+## 1.3 warehouse, production and saved observations
+
+1. Use the fictional EU PvP Horde profiles above. Give the banker and manufacturer different amounts of Rugged Leather, including an unbound lot and an owner-bound lot. Record an acquisition cost on one lot and leave the other unknown. Add a strategic reserve. Repeat with a same-name character on another market.
+2. Open Warehouse. Filter by character, profession and location. Select Rugged Leather, compare its raw sale with a Rugged Armor Kit and Enchanted Leather, and inspect required quantities, other inputs, cash, ownership, demand and eligibility. Use a matched auction book to exercise priced figures. Missing observations or auction volume should produce an explanation or incomplete result.
+3. Assign an eligible crafter and add a recipe to Production plan. Compare the buy quantities and donor instructions against the reusable stock. Supply a manual quantity override, switch back to warehouse stock, and copy the shopping list.
+4. Name and reserve the planned stock. Save the approved plan, start a second draft, and check its available units. Release the first plan to free the units. Repeat with bound stock and a donor on another realm. Restart the app before releasing and check the same holds remain.
+5. Connect a test WoW Forever installation through **WoW addon**. With the new addon enabled, open your own profession and character bank, then type `/reload` or log out. Open My Factory's synchronization panel. Choose the newly discovered character's ruleset and compare imported totals against the game. Repeat with the bank closed or a profession filter active. Previously unseen records and manual edits should survive. [In-game acceptance steps and API evidence](FACTORY_ADDON_API.md)
+6. Export a JSON backup, restore it on a disposable profile, and check that stock, owners, observations and reservations appear. Restore a 1.2 roster to verify migration. Use the full desktop profile backup when moving saved production drafts as well.
+
+Known limits include direct material search, one optional subcraft tier, manual mail and auction inventory, and estimates of auction sales. Named reservations represent holds on stock. Finishing a craft or posting an auction in the game still requires a subsequent inventory observation or a manual adjustment.
+
+Both 1.2 native Mac builds and the Windows x64 build passed their GitHub archive-launch and installed-update tests. A synthetic 1.3 Lua client observation was serialized and read back by the actual desktop importer, including repeated import, EU/NA isolation, a partial location, recipe ownership, gold and cooldowns.
+
+1.3 local verification passed 97 Node tests with one Windows-only skip, both Lua suites, and isolated desktop and 375-pixel browser flows. A stock discrepancy quarantines that location until resolved, preventing another plan from reserving stale units. The last confirmed count remains visible. Repeated and delayed observations have separate tests.

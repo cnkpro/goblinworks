@@ -17,3 +17,7 @@ Pricing and internal use are in `public/production.js` and `public/plan.js`. Quo
 ### 1.2 changed files
 
 `desktop/factory/` owns schema validation, backups, revisions and local HTTP commands. The renderer client and character, ownership, opportunity and eligibility modules live in `public/factory/`. The standalone `factory.html` document shares navigation and styling with the existing explorer. The plan retains its existing storage key with an optional assignment map. Unit, local-protocol, packaged UI and native updater smokes exercise the new data.
+
+### 1.3 changed files
+
+`desktop/factory/` contains the storage migration, warehouse commands, SavedVariables discovery, constrained parser and merge. `addon/Goblinworks/CharacterExport.lua` supplies the opposite direction to the existing price snapshot. `public/factory/` provides the warehouse, indexed material search, valuations, overview and sync controls. `public/plan.js` integrates stock and reservations with the existing planner. Packaging, addon copy/upgrade checks, full desktop smoke coverage and the tutorial cover both app and addon. See the [milestone report](FACTORY_REPORT.md) for what was verified and the next design choices.

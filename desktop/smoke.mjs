@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {app} from 'electron';
+import {verifyWarehouse} from './warehouse-smoke.mjs';
 import {verifyRoster} from './factory-smoke.mjs';
 import {join} from 'node:path';
 
@@ -86,6 +87,7 @@ export async function verifyWindow(window, home) {
   assert.match(await readFile(join(connection.folder,'Goblinworks.toc'),'utf8'), /Snapshot\.lua/);
 
   await verifyRoster(window,home);
+  await verifyWarehouse(window,home);
   await window.loadURL(home + 'tutorial.html');
   assert.match(await webContents.getTitle(), /Getting started/);
   assert.equal(await webContents.executeJavaScript("document.querySelector('a[href=\"/\"]').href"), home);

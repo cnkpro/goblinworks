@@ -13,7 +13,7 @@ function setup() {
     return doc;
   };
   const factory = {
-    read:() => doc, change:(rev,...args) => save(rev,'change',...args),
+    read:() => doc, revision:()=>doc.revision, change:(rev,...args) => save(rev,'change',...args),
     restore:(rev,obj) => save(rev,'restore',obj), restoreBackup:rev => save(rev,'backup'),
   };
   const handle = createAppHandler({publicDir:'.', service:{}, factory});
@@ -55,4 +55,16 @@ test('independent factory clients refresh after stale edits without replaying an
   assert.deepEqual(calls.map(x=>x[0]),['change','restore','backup']);
   assert.equal(latest.revision,3);
   off();
+});
+
+test('background checks only notify a visible view after the stored revision advances', async () => {
+  const {fetcher}=setup();
+  const a=createFactoryClient(fetcher), b=createFactoryClient(fetcher);
+  await Promise.all([a.load(),b.load()]);
+  let notifications=0;
+  a.subscribe(()=>notifications++);
+  await a.refresh();assert.equal(notifications,0);
+  await b.change('saveCharacter',{character:{name:'Example'}});
+  await Promise.all([a.refresh(),a.refresh()]);assert.equal(notifications,1);
+  await assert.rejects(a.change('saveCharacter',{character:{name:'Stale editor'}},0),/changed/);
 });

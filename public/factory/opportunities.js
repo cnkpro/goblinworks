@@ -1,15 +1,16 @@
 import {priceRecipe} from '../production.js';
 import {snapshotLabel,basisLabel} from '../provenance.js';
 import {coins} from '../detail.js';
-import {evaluateEligibility} from './eligibility.js';
+import {characterMatchesMarket, evaluateEligibility} from './eligibility.js';
 import {escape, options, professionText} from './view.js';
 
 export function characterOpportunities(character,catalog,market,{basis='recent',overheads={},now=Date.now()}={}) {
+  if(market && !characterMatchesMarket(character,market))market=null;
   const relevant=new Set(character.professions.map(p=>p.name.toLowerCase()));
   const known=[],missing=[],cooldowns=[];
   for(const recipe of catalog.recipes) {
     const ownership=character.recipes[recipe.id] || 'unknown';
-    if(ownership!=='learned'&&!relevant.has(recipe.profession.toLowerCase()))continue;
+    if(ownership==='unknown' || (ownership!=='learned'&&!relevant.has(recipe.profession.toLowerCase())))continue;
     const row=market?priceRecipe(recipe,catalog,market,{basis,extraCostPerCraft:overheads[recipe.id]??0}):null;
     const eligibility=evaluateEligibility(character,recipe,{now});
     const result={recipe,row,eligibility};

@@ -8,7 +8,7 @@ const addonName = 'Goblinworks';
 const manifest = 'Goblinworks.toc';
 const snapshotFile = 'Snapshot.lua';
 // Publish the manifest/version last, once all the files WoW loads are in place.
-const managed = ['Goblinworks.lua', snapshotFile, 'LICENSE.txt', manifest];
+const managed = ['Goblinworks.lua', 'CharacterExport.lua', snapshotFile, 'LICENSE.txt', manifest];
 const marker = /^##\s*X-Goblinworks-Addon:\s*1\s*$/im;
 const digest = data => createHash('sha256').update(data).digest('hex');
 const defaults = {region:'EU', houseId:110, basis:'recent', overheads:{}};

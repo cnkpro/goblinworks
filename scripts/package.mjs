@@ -63,7 +63,7 @@ async function verifyBundledAddon() {
   const besideApp = platform === 'darwin' ? folder : app;
   const resources = platform === 'darwin' ? path.join(app, 'Contents', 'Resources') : path.join(app, 'resources');
   await access(path.join(besideApp, 'START-HERE.txt'));
-  for (const name of [product + '.toc', product + '.lua', 'Snapshot.lua', 'LICENSE.txt']) {
+  for (const name of [product + '.toc', product + '.lua', 'CharacterExport.lua', 'Snapshot.lua', 'LICENSE.txt']) {
     const relative = path.join('addon', product, name);
     const inside = extractFile(path.join(resources, 'app.asar'), relative);
     const manual = await readFile(path.join(besideApp, 'WoW Addon', product, name));

@@ -1,3 +1,4 @@
+import {verifyFactoryPlan} from './factory-plan-smoke.mjs';
 import assert from 'node:assert/strict';
 
 // Executed in the sandbox of the packaged release on a disposable userData path.
@@ -75,4 +76,5 @@ export async function verifyRoster(window,home) {
     return {assignment,planMarket,basis,count:el('result-total').textContent,query:location.search};
   })()`);
   assert.deepEqual(assignment,{assignment:characterId,planMarket:'Horde',basis:'ask',count:'1',query:''});
+  await verifyFactoryPlan(window.webContents);
 }

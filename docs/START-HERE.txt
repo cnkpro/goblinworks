@@ -19,4 +19,9 @@ Keep the desktop app running for automatic price updates.
 Goblinworks also checks GitHub for app fixes. When one is ready, quit
 normally or choose Restart and update. The new app updates your connected
 WoW addon when it opens. If WoW is running, type /reload in game.
+To use your own materials, open My Factory. Add characters and stock
+manually, or open a profession and your bank in WoW and type /reload.
+In the factory synchronization panel, choose the realm ruleset for each
+new character. Select an item in Warehouse to see what you can craft.
+
 For the full walkthrough, open Help → Getting started in Goblinworks.

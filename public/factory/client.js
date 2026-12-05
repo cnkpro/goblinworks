@@ -1,9 +1,9 @@
 // The renderer only exchanges validated documents and commands with the local app.
 export function createFactoryClient(request = (...args) => fetch(...args)) {
   const listeners = new Set();
-  let pendingRead;
+  let pendingRead, pendingCheck;
   const client = {
-    data:{schemaVersion:1, revision:null, characters:[]},
+    data:{schemaVersion:2, revision:null, characters:[], inventory:[], reservations:[], observations:[], lastSuccessfulImport:null},
     error:null, recoveredAt:null,
     subscribe(listener) {
       listeners.add(listener);
@@ -13,7 +13,18 @@ export function createFactoryClient(request = (...args) => fetch(...args)) {
       if (!pendingRead) pendingRead = send('').finally(() => { pendingRead = null; });
       return pendingRead;
     },
-    change:(action, payload) => command('/change', {action, payload}),
+    refresh() {
+      if (client.data.revision===null || pendingRead) return client.load();
+      if (!pendingCheck) pendingCheck=(async()=>{
+        const response=await request('/api/factory/revision');
+        if(!response.ok)throw new Error('Could not check the local factory revision.');
+        const {revision}=await response.json();
+        if(!Number.isSafeInteger(revision))throw new Error('Invalid local factory revision.');
+        return revision>client.data.revision ? client.load() : client.data;
+      })().finally(()=>{pendingCheck=null;});
+      return pendingCheck;
+    },
+    change:(action, payload, expectedRevision) => command('/change', {action, payload}, expectedRevision),
     restore:document => command('/restore', {document}),
     restoreBackup:() => command('/restore-backup', {}),
   };
@@ -36,9 +47,9 @@ export function createFactoryClient(request = (...args) => fetch(...args)) {
     } finally { for (const listener of listeners) listener(client.data); }
     return result;
   }
-  async function command(path, body) {
+  async function command(path, body, expectedRevision) {
     if (client.data.revision === null) await client.load();
-    try { return await send(path, {...body, revision:client.data.revision}); }
+    try { return await send(path, {...body, revision:expectedRevision??client.data.revision}); }
     catch (error) {
       if (error.status === 409) await client.load();
       throw error;

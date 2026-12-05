@@ -1,3 +1,6 @@
+import {setupSync} from './sync-ui.js';
+import {warehouseWorkspace} from './warehouse-ui.js';
+import {dashboard} from './dashboard.js';
 import {factoryClient as client} from './client.js';
 import {characterEditor} from './characters.js';
 import {recipeDirectory} from './knowledge.js';
@@ -9,6 +12,9 @@ import {escape,options,marketText,characterText,professionText,sorted} from './v
 
 const $=id=>document.getElementById(id);
 const workspace=$('workspace');
+const warehouseState={},recipeViews=new Map();
+let warehousePanel=null,lastRevision=null,refreshTimer,lastMarketMinute=null;
+setupSync(client);
 const sections=['overview','characters','recipes','opportunities','warehouse'];
 const section=()=>sections.includes(location.hash.slice(1))?location.hash.slice(1):'overview';
 for(const el of document.querySelectorAll('[data-icon]'))el.innerHTML=icon(el.dataset.icon);
@@ -38,18 +44,23 @@ function confirm(title,text,action) {
     box.showModal();
   });
 }
-async function change(action,payload) {
+async function change(action,payload,expectedRevision) {
   showError();
-  try{return await client.change(action,payload);}catch(e){showError(e.message);throw e;}
+  try{return await client.change(action,payload,expectedRevision);}catch(e){
+    if(expectedRevision!==undefined&&expectedRevision!==client.data.revision)
+      e=new Error('The local factory changed while this form was open. Close and reopen the editor to review current values.');
+    showError(e.message);throw e;
+  }
 }
+let profileRevision;
 const editor=characterEditor($('profile-dialog'),async character=>{
   const before=new Set(client.data.characters.map(c=>c.id));
-  const next=await change('saveCharacter',{character});
+  const next=await change('saveCharacter',{character},profileRevision);
   const c=next.characters.find(x=>character.id?x.id===character.id:!before.has(x.id));
   if(c&&!c.archived)selectCharacter(c);
   render();message('Character saved.');
 });
-function openEditor(c) {editor.open(c,sorted((marketState.catalog?.recipes||[]).map(r=>r.profession)));}
+function openEditor(c) {profileRevision=client.data.revision;editor.open(c,sorted((marketState.catalog?.recipes||[]).map(r=>r.profession)));}
 const action=(text,attribute,cls='subtle-btn')=>'<button class="'+cls+'" '+attribute+'>'+text+'</button>';
 const characterPicker=c=>'<label class="fx-label">Character<select id="choose-character">'+
   options(active().map(item=>[item.id,characterText(item)]),c.id)+'</select></label>';
@@ -73,15 +84,14 @@ function roster(all) {
     (people.length?'<div class="fx-grid">'+people.map(profile).join('')+'</div>':'')+'</section>';
 }
 function overview(){
-  const people=active(), recipeSet=new Set(people.flatMap(c=>Object.keys(c.recipes).filter(id=>c.recipes[id]==='learned')));
-  const stats=[['hammer','Active characters',people.length],['book','Learned recipes',recipeSet.size],['plan','Recorded professions',new Set(people.flatMap(c=>c.professions.map(p=>p.name))).size]];
-  return '<div class="stats fx-stats">'+stats.map(([glyph,label,n])=>'<div class="stat"><div class="stat-icon amber">'+icon(glyph)+'</div><div><div class="stat-label">'+label+'</div><strong>'+n+'</strong></div></div>').join('')+'</div>'+roster(false);
+  return '<div id="factory-dashboard">'+dashboard(client.data,marketState.catalog,marketState,basis)+'</div>'+roster(false);
 }
 function content(title,c) {
   return '<section class="fx-box"><div class="fx-head"><h2>'+title+'</h2>'+(c?characterPicker(c):'')+'</div>'+
     (c?'<div id="factory-content"></div>':'<p class="fx-empty">Add an active character to use this workspace.</p>'+action('Add character','data-add','fx-primary'))+'</section>';
 }
 function marketScope(){
+  if(section()==='warehouse'||section()==='overview')return {region:'*',ruleset:'*',house:'*'};
   const c=selected();
   if(!c) return {region:'EU',ruleset:'PvP',house:'Alliance'};
   if(house!=='Blackwater')house=c.faction;
@@ -92,6 +102,10 @@ function marketPanel(){
   if(!host||!c||section()!=='opportunities')return;
   const scope=marketScope(),market=marketState.markets.find(m=>m.region===scope.region&&m.ruleset===scope.ruleset&&m.house===scope.house);
   const pending=market&&marketState.status?.markets?.find(m=>m.region===market.region&&m.house_id===market.house_id)?.pending;
+  const viewKey=JSON.stringify([c.id,client.data.revision,marketState.catalog?.build,market?.revision,market?.snapshot_utc,
+    pending,marketState.error,house,basis,Math.floor(Date.now()/60_000)]);
+  if(host.dataset.viewKey===viewKey)return;
+  host.dataset.viewKey=viewKey;
   const openSections=[...host.querySelectorAll('details')].map(e=>e.open);
   paintOpportunities(host,{character:c,catalog:marketState.catalog,market,pending,feedError:marketState.error,house,basis,
     updateMarket(nextHouse,nextBasis){house=nextHouse;basis=nextBasis;feed.setScope(marketScope());marketPanel();}});
@@ -99,7 +113,18 @@ function marketPanel(){
 }
 const feed=createMarketFeed({
   onUpdate(next){
-    const hadCatalog=Boolean(marketState.catalog);marketState=next;
+    const prior=marketState;
+    const hadCatalog=Boolean(prior.catalog);marketState=next;
+    const currentMinute=Math.floor(Date.now()/60_000);
+    const changed=currentMinute!==lastMarketMinute || prior.catalog!==next.catalog || prior.markets.length!==next.markets.length ||
+      next.markets.some((m,i)=>m!==prior.markets[i]) || prior.status?.checked_at!==next.status?.checked_at ||
+      prior.error!==next.error || prior.status?.markets?.some((m,i)=>m.pending!==next.status?.markets?.[i]?.pending);
+    lastMarketMinute=currentMinute;
+    if(section()==='warehouse'&&ready&&changed){if(!hadCatalog&&next.catalog)render();else warehousePanel?.update(next);return;}
+    if(section()==='overview'&&ready&&changed&&$('factory-dashboard')){
+      const panel=$('factory-dashboard'),expanded=[...panel.querySelectorAll('details')].map(e=>e.open);
+      panel.innerHTML=dashboard(client.data,next.catalog,next,basis);panel.querySelectorAll('details').forEach((el,i)=>{el.open=!!expanded[i];});return;
+    }
     if(section()==='opportunities')marketPanel();
     else if(!hadCatalog&&next.catalog&&section()==='recipes'&&ready)render();
   }
@@ -107,23 +132,29 @@ const feed=createMarketFeed({
 function render(){
   if(!ready)return;
   const current=section(), c=selected();
+  lastRevision=client.data.revision;
+  warehousePanel=null;workspace.onclick=null;
   $('recovery-status').hidden=!client.recoveredAt;
   if(client.recoveredAt)$('recovery-status').textContent='Goblinworks recovered this profile from its local backup on '+utc(client.recoveredAt)+'.';
   document.querySelectorAll('.factory-nav a').forEach(a=>{if(a.hash==='#'+current)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
   feed.setScope(marketScope());
   if(current==='overview'){workspace.innerHTML=overview();return;}
   if(current==='characters'){workspace.innerHTML=roster(true);return;}
-  if(current==='warehouse'){workspace.innerHTML='<section class="fx-box"><h2>Warehouse</h2><p class="fx-empty">Persistent inventory arrives in version 1.3. You can enter owned materials in the production plan today.</p><a class="fx-link" href="index.html">Open Market Explorer</a></section>';return;}
+  if(current==='warehouse'){
+    warehousePanel=warehouseWorkspace(workspace,{doc:client.data,catalog:marketState.catalog,feed:marketState,state:warehouseState,
+      selectedId:c?.id,change,confirm,notify:message});return;
+  }
   workspace.innerHTML=content(current==='recipes'?'Known recipes':'Manufacturing opportunities',c);
   if(!c)return;
   $('choose-character').onchange=e=>{selectCharacter(client.data.characters.find(c=>c.id===e.target.value));message('');render();};
   if(current==='opportunities'){marketPanel();return;}
   if(!marketState.catalog){$('factory-content').textContent=marketState.error||'Loading manufacturing catalog…';return;}
+  if(!recipeViews.has(c.id))recipeViews.set(c.id,{});
   recipeDirectory($('factory-content'),c,marketState.catalog,async(recipeIds,state)=>{
     editingRecipes=true;
-    try{const data=await change('setOwnership',{id:c.id,recipeIds,state});message('Recipe ownership saved.');return data;}
+    try{const data=await change('setOwnership',{id:c.id,recipeIds,state});lastRevision=data.revision;message('Recipe ownership saved.');return data;}
     catch(e){render();throw e;}finally{editingRecipes=false;}
-  },confirm);
+  },confirm,recipeViews.get(c.id));
 }
 workspace.addEventListener('change',e=>{if(e.target.id==='include-archived'){showArchived=e.target.checked;render();}});
 workspace.addEventListener('click',async e=>{
@@ -170,12 +201,28 @@ $('restore-backup').onclick=async()=>{
   try{await client.restoreBackup();$('data-dialog').close();message('Previous local backup restored.');}
   catch(e){$('data-error').textContent=e.message;}
 };
-client.subscribe(()=>{if(!editingRecipes)render();});
+client.subscribe(doc=>{
+  if(editingRecipes||doc.revision===lastRevision)return;
+  const field=document.activeElement;
+  const focused=workspace.contains(field)?field.id:null;
+  const cursor=focused&&field.type==='search'?[field.selectionStart,field.selectionEnd]:null;
+  render();
+  if(focused&&$(focused)){
+    $(focused).focus({preventScroll:true});
+    if(cursor)$(focused).setSelectionRange(...cursor);
+  }
+});
+function checkFactory(){
+  if(!document.hidden&&!document.querySelector('dialog[open]')&&!editingRecipes&&ready)
+    client.refresh().catch(error=>showError(error.message));
+}
+document.addEventListener('visibilitychange',checkFactory);
+window.addEventListener('focus',checkFactory);
 async function start(){
   try{await client.load();showError();}
   catch(e){showError(e.message);workspace.innerHTML=action('Retry loading factory data','id="factory-retry"');$('factory-retry').onclick=start;return;}
-  ready=true;render();feed.start();
+  ready=true;render();feed.start();clearInterval(refreshTimer);refreshTimer=setInterval(checkFactory,15_000);
 }
 start();
-window.addEventListener('pagehide',()=>feed.stop());
-window.addEventListener('pageshow',e=>{if(e.persisted){client.load().catch(error=>showError(error.message));feed.start();}});
+window.addEventListener('pagehide',()=>{feed.stop();clearInterval(refreshTimer);});
+window.addEventListener('pageshow',e=>{if(e.persisted){client.load().catch(error=>showError(error.message));feed.start();clearInterval(refreshTimer);refreshTimer=setInterval(checkFactory,15_000);}});

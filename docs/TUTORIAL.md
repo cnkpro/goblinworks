@@ -66,6 +66,24 @@ Open **Opportunities** and choose the character's faction house or Blackwater. T
 
 Choose **Factory data → Export JSON** to move or back up your characters and recipe ownership. **Import JSON** validates the file before replacing your local factory. **Restore backup** retrieves the previous local save. Market favorites and the draft production plan use your existing desktop profile.
 
+## Record warehouse stock and find recipes for it
+
+Open **My Factory → Warehouse → Add stock**. Choose the owner and storage location, search for the item or enter its numeric ID, and record its quantity and binding. Use a separate entry for a lot with a different acquisition cost. Leave the unit cost blank when you do not know what you paid. A strategic reserve holds back a chosen quantity from automatic allocation. Manual bags or bank counts override imports of that character’s item at that location until you remove them.
+
+**Historical cost** is the acquisition cost you recorded. **Replacement** prices the recorded quantity against visible buyable lots. **Estimated liquidation** values saleable units in that market after the auction fee. A partial market or insufficient inferred demand can leave a value unknown. The account overview groups matching inventory before calculating liquidation and shows partial coverage when only some holdings can be priced.
+
+Select **Find recipes** on a stock entry, such as Rugged Leather, and choose a manufacturing character. The list comes directly from the catalog’s ingredient index. Each recipe shows quantities required for one craft, recorded usable stock, missing ingredients, extra cash, estimated economic profit, inferred demand and what the same raw units would sell for. Compare the proceeds and eligible character before adding a recipe to the plan. Mail and auction stock remain visible separately and require collection before automatic use. Cross-character supplies depend on realm, ruleset, faction and binding.
+
+In the production plan, assign a crafter to apply available warehouse stock. The planner shows shopping quantities and transfers. A manual quantity overrides automatic allocation for that item. Approving a plan reserves its allocated stock. Keep separate plans for independent runs, then release or cancel a reservation when the run changes. **Warehouse → Approved plan reservations** also releases a hold. Release a reservation before reducing its stock. A released reservation makes the units available again.
+
+## Import game observations
+
+Connect the game under **Market explorer → WoW addon** and enable Goblinworks in WoW. Open each relevant profession window and visit the bank to include its accessible contents. Type `/reload` or log out to write SavedVariables. In **My Factory → Character sync**, check the connected installation, last successful import, record counts and warnings. Choose **Import saved observations** for an immediate check. The desktop also checks saved observations automatically while running.
+
+For a new observation, choose its correct ruleset and, if needed, region. Match it to a local character when the identity agrees. Profession and recipe discovery is additive. If you forget a profession or recipe, edit your character or mark the recipe **Not learned**. Manual edits take precedence. An unopened bank or incomplete profession scan leaves earlier observations intact. The status panel identifies partial scans and older observations. A stock discrepancy means the game observed less than a held quantity. Release conflicting holds, adjust any strategic reserve, and import again before allocating those units. Mail and auction inventory can be maintained manually.
+
+On **Overview**, known liquid gold covers characters with a recorded balance. Market figures use each character’s concrete faction house. The active draft shows missing materials after applicable stock, cooldowns show recorded timestamps, and market and character update times are reported separately.
+
 ## Let the app handle the next update
 
 Leave Goblinworks running or minimized. For background updates, select **Market → Keep updating when window closes**. Use **Show Goblinworks** in the menu bar or system tray to reopen it. **Quit Goblinworks** ends background updates. To start it when you sign in, enable **Market → Open at login** after moving the app to its permanent location.

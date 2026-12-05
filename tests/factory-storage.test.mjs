@@ -106,3 +106,11 @@ test('a malformed live profile recovers the validated previous revision and pres
   await assert.rejects(createFactoryStore({userData}).read(),/Unsupported/);
   assert.equal(JSON.parse(await readFile(path,'utf8')).schemaVersion,999);
 });
+
+test('manually removing the last profession retains the override over an older game roster',async t=>{
+  const {store}=await setup(t);
+  const added=await store.change(0,'saveCharacter',{character:hunter});
+  const cleared=await store.change(1,'saveCharacter',{character:{id:added.characters[0].id,professions:[]}});
+  assert.deepEqual(cleared.characters[0].professions,[]);
+  assert.ok(cleared.characters[0].manualFields.includes('professions'));
+});

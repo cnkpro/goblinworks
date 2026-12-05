@@ -77,20 +77,18 @@ function eligibility(character,recipe) {
   return records.get(recipe);
 }
 function updateFactory() {
-  factoryReady=true;
   const revision=factoryClient.data.revision;
-  if (revision!==factoryRevision) {
-    factoryRevision=revision;
-    participants.clear();evaluations.clear();
-    const chars=factoryClient.data.characters.filter(c=>!c.archived);
-    field('factory-character',[['','Choose a character'],...chars.map(c=>[c.id,characterLabel(c)])],$('factory-character').value);
-    clearTimeout(expiryTimer);
-    const now=Date.now();
-    const expiries=chars.flatMap(c=>Object.values(c.cooldowns||{}).map(v=>Date.parse(v)).filter(t=>t>now));
-    if(expiries.length) expiryTimer=setTimeout(()=>{factoryRevision=null;updateFactory();},Math.min(2147483647,expiries.reduce((a,b)=>Math.min(a,b))-now+1));
-  }
+  if (revision===null || revision===factoryRevision) return;
+  factoryReady=true;factoryRevision=revision;
+  participants.clear();evaluations.clear();plan.factoryChanged();
+  const chars=factoryClient.data.characters.filter(c=>!c.archived);
+  field('factory-character',[['','Choose a character'],...chars.map(c=>[c.id,characterLabel(c)])],$('factory-character').value);
+  clearTimeout(expiryTimer);
+  const now=Date.now();
+  const expiries=chars.flatMap(c=>Object.values(c.cooldowns||{}).map(v=>Date.parse(v)).filter(t=>t>now));
+  if(expiries.length) expiryTimer=setTimeout(()=>{factoryRevision=null;updateFactory();},Math.min(2147483647,expiries.reduce((a,b)=>Math.min(a,b))-now+1));
   handleFactoryLink();
-  if (view==='plan') plan.render(); else render();
+  if (view!=='plan') render();
 }
 function handleFactoryLink() {
   if (!factoryLink.has('planRecipe') || !factoryReady || !feedState.catalog) return;
@@ -107,12 +105,12 @@ function handleFactoryLink() {
     announce('Assignment unavailable. Check this character’s market, recipe ownership and requirements in My Factory.');return;
   }
   const added=plan.add(id,1,characterId);
-  if(!added){announce('This recipe already has a different assignment or its line is full. Review the existing plan.');return;}
+  if(!added){announce('This plan is reserved, the recipe already has a different assignment, or the line is full. Review the existing plan.');return;}
   if (['recent','ask'].includes(basis) && $('basis').value!==basis) { $('basis').value=basis;cache=new WeakMap(); }
   navigate('plan',requested,true);
 }
 const plan=createProductionPlan($('plan-host'),{
-  getCharacters:()=>factoryClient.data.characters,
+  getCharacters:()=>factoryClient.data.characters,getFactory:()=>factoryClient.data,changeFactory:(action,payload,revision)=>factoryClient.change(action,payload,revision),
   onChange:()=>{$('plan-count').textContent=fmt.format(plan.count());},
   onDepth:market=>{if(view!=='plan' && !imported && feedState.markets.includes(market) && matches(market,currentScope()))reprice();}
 });
@@ -378,7 +376,7 @@ function detail() {
         announce('This character is no longer eligible for the selected recipe.');return;
       }
       if (!plan.add(recipe.id,row.crafts,characterId)) {
-        announce('This recipe already has a different assignment or its line is full. Review the existing plan.');return;
+        announce('This plan is reserved, the recipe already has a different assignment, or the line is full. Review the existing plan.');return;
       }
       if ($('recipe-dialog').open) $('recipe-dialog').close();
       navigate('plan',row);$('plan-nav').focus({preventScroll:true});
@@ -559,4 +557,10 @@ document.addEventListener('error',e=>{
 setNav();render();feed.setScope(currentScope());feed.start();
 factoryClient.subscribe(updateFactory);
 factoryClient.load().catch(()=>{});
-window.addEventListener('focus',()=>factoryClient.load().catch(()=>{}));
+// The addon importer can advance the document without a renderer command. Check
+// only its revision while this page is visible, independently of slow market feeds.
+const refreshFactory=()=>factoryClient.refresh().catch(()=>{});
+const refreshVisibleFactory=()=>{if(!document.hidden)refreshFactory();};
+window.addEventListener('focus',refreshFactory);
+document.addEventListener('visibilitychange',refreshVisibleFactory);
+setInterval(refreshVisibleFactory,10000);

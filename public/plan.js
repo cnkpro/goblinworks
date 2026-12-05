@@ -1,6 +1,8 @@
 import {priceRecipe,ingredientQuote,saleQuote} from './production.js';
+import {sameStockMarket} from './factory/stock.js';
+import {allocateRequirements} from './factory/warehouse.js';
 import {createPlanDepth} from './plan-depth.js';
-import {characterMatchesMarket,characterLabel,evaluateEligibility} from './factory/eligibility.js';
+import {auctionHouses,characterMatchesMarket,characterLabel,evaluateEligibility} from './factory/eligibility.js';
 
 const storageKey='goblinworks:production-plan:v1';
 const maxCrafts=10000;
@@ -47,12 +49,12 @@ function optionsFor(catalog){
   }
   return {byId,byItem};
 }
-function readPlan() {
+export function readPlan() {
   try {
     const raw=JSON.parse(localStorage.getItem(storageKey))||{};
     const dict=value=>value && typeof value==='object'&&!Array.isArray(value)?value:{};
-    return {lines:dict(raw.lines), stock:dict(raw.stock), methods:dict(raw.methods), assignments:dict(raw.assignments)};
-  } catch {return {lines:{},stock:{},methods:{},assignments:{}};}
+    return {approval:typeof raw.approval==='string'?raw.approval:null, name:typeof raw.name==='string'?raw.name:'',saved:dict(raw.saved),lines:dict(raw.lines), stock:dict(raw.stock), methods:dict(raw.methods), assignments:dict(raw.assignments)};
+  } catch {return {lines:{},stock:{},methods:{},assignments:{},saved:{},approval:null,name:''};}
 }
 
 // A cycle needs starting stock and craft ordering; aggregate flow by itself cannot prove feasibility.
@@ -76,7 +78,7 @@ function hasCircularInput(recipes) {
 }
 
 /** Price shared buy lots once for the whole plan, including one optional tier of subcrafts. */
-export function calculatePlan(state,catalog,market,basis,lookup=optionsFor(catalog)) {
+export function calculatePlan(state,catalog,market,basis,lookup=optionsFor(catalog),internalCrafter=null) {
   const marketKey=market.region+':'+market.house_id;
   const stock=state.stock?.[marketKey]||{};
   const direct=new Map(), leaves=new Map(), crafted=new Map(), outputTotals=new Map();
@@ -102,10 +104,11 @@ export function calculatePlan(state,catalog,market,basis,lookup=optionsFor(catal
     }
     return needed-used;
   }
-  const components=[];
+  const components=[], netDirect=new Map();
   for(const [id,gross] of direct){
     const needed=useProduced(id,gross);
     if(!needed)continue;
+    netDirect.set(id,needed);
     const choices=lookup.byItem.get(id)||[], choice=choices.find(r=>r.id===state.methods?.[id]);
     const owned=Math.min(needed,safeQty(stock[id],1_000_000_000));
     const remaining=needed-owned;
@@ -142,9 +145,11 @@ export function calculatePlan(state,catalog,market,basis,lookup=optionsFor(catal
   if(hasCircularInput([...lines.map(l=>l.recipe),...components.filter(c=>c.runs>0).map(c=>c.choice)])){
     planningIssues.push('Circular material use needs starting stock and a craft order. Separate these crafts to price them.');
   }
+  const assignedChain=internalCrafter && [...lines.map(l=>l.recipe),...components.filter(c=>c.runs>0).map(c=>c.choice)]
+    .every(recipe=>evaluateEligibility(internalCrafter,recipe).eligible===true);
   for(const id of usedOutputs){
     const item=catalog.items[id];
-    if(item?.binding!=null && ![0,2,3].includes(item.binding)){
+    if(item?.binding!=null && ![0,2,3].includes(item.binding) && !assignedChain){
       planningIssues.push('Internal use of '+(item.name||'item '+id)+' requires a verified crafter for this bound material.');
     }
   }
@@ -196,13 +201,93 @@ export function calculatePlan(state,catalog,market,basis,lookup=optionsFor(catal
   const proceeds=safeTotal(lines.map(l=>l.proceeds));
   const proceedsKnown=planningIssues.length?null:safeTotal(lines.map(l=>l.proceeds??0));
   const profitFor=materials=>proceeds!==null && materials!==null?safeTotal([proceeds,-materials,-overhead]):null;
-  return {lines,components,shopping,cash,cashKnown,cashEstimate,fullCost,fullCostKnown,fullCostEstimate,
+  return {lines,components,shopping,netDirect,cash,cashKnown,cashEstimate,fullCost,fullCostKnown,fullCostEstimate,
     overhead,proceeds,proceedsKnown,planningIssues,profit:profitFor(fullCost),profitEstimate:profitFor(fullCostEstimate),demandOK:demandGaps.size===0};
 }
 
-export function createProductionPlan(host,{onChange=()=>{},onDepth=()=>{},request,getCharacters=()=>[]}={}) {
+// The generic model aggregates an entire auction house. Allocate persistent stock
+// to a specific eligible recipient first, then quote actual shopping quantities.
+export function calculateWarehousePlan(state,catalog,market,basis,doc,lookup=optionsFor(catalog)){
+  const marketKey=market.region+':'+market.house_id, manual=state.stock?.[marketKey]||{};
+  const owners=new Set(Object.keys(state.lines).filter(id=>state.lines[id]>0).map(id=>state.assignments?.[id]||null));
+  const owner=owners.size===1?doc.characters.find(c=>owners.has(c.id)&&characterMatchesMarket(c,market)):null;
+  const base=calculatePlan(state,catalog,market,basis,lookup,owner);
+  const approved=(doc.reservations||[]).find(r=>r.planId===state.approval)||null;
+  const allocationIssues=[], people=new Map(doc.characters.map(c=>[c.id,c]));
+  const direct=[], actors=new Set();
+  for(const line of base.lines){
+    const actor=state.assignments?.[line.id]||null,c=people.get(actor);
+    actors.add(actor);
+    if(!actor)continue;
+    if(!characterMatchesMarket(c,market)||evaluateEligibility(c,line.recipe).eligible!==true){
+      allocationIssues.push((line.recipe?.name||line.id)+' has no eligible assigned crafter in this house.');
+      continue;
+    }
+    for(const m of line.recipe.materials||[])if(validMaterial(m))direct.push({itemId:m.item,characterId:actor,quantity:m.count*line.crafts});
+  }
+  const single=actors.size===1?people.get([...actors][0]):null;
+  if(actors.size>1 && base.lines.some(l=>l.internalUsed>0)){
+    allocationIssues.push('Internal production spans multiple assignments. Use one crafter per dependent chain to verify transfers.');
+  }
+  // With a manual override the user takes responsibility for that item's total.
+  // Never add it to warehouse quantities or reserve stock the player did not select.
+  function limits(quote){
+    const result=new Map(quote.netDirect);
+    for(const id of Object.keys(manual))result.set(Number(id),0);
+    return result;
+  }
+  function allocate(needs,cap){
+    const constrained=needs.filter(n=>cap.has(n.itemId));
+    return allocateRequirements(constrained,doc,{limits:cap,planId:approved?.planId,approved,catalog}).allocations;
+  }
+  function quote(allocations){
+    const owned={...manual};
+    for(const a of allocations)owned[a.itemId]=(owned[a.itemId]||0)+a.quantity;
+    return calculatePlan({...state,stock:{[marketKey]:owned}},catalog,market,basis,lookup,owner);
+  }
+  const first=allocate(direct,limits(base));
+  let combined=first, priced=first.length?quote(first):base;
+  const subneeds=[];
+  for(const c of priced.components){
+    if(!c.choice||!c.runs)continue;
+    if(!single || !characterMatchesMarket(single,market)||evaluateEligibility(single,c.choice).eligible!==true){
+      if(direct.length)allocationIssues.push(c.choice.name+' has no verified subcrafter. Assign the chain to one eligible character or buy the component.');
+      continue;
+    }
+    for(const m of c.choice.materials)subneeds.push({itemId:m.item,characterId:single.id,quantity:m.count*c.runs});
+  }
+  if(subneeds.length){
+    const cap=new Map(priced.shopping.map(m=>[m.id,Object.hasOwn(manual,m.id)?0:m.needed]));
+    const totals=new Map();
+    for(const a of first)addQty(totals,a.itemId,a.quantity);
+    for(const [id,qty] of totals)cap.set(id,Math.max(cap.get(id)||0,qty));
+    combined=allocate([...direct,...subneeds],cap);
+    priced=quote(combined);
+  }
+  // Rows may contribute to several recipes made by the same recipient. Store
+  // a single allocation per lot/recipient pair for atomic reservation validation.
+  const pairs=new Map();
+  for(const a of combined){
+    const key=a.inventoryId+'|'+a.characterId;
+    if(pairs.has(key))pairs.get(key).quantity+=a.quantity;else pairs.set(key,{...a});
+  }
+  const allocations=[...pairs.values()];
+  const firstOwner=people.get(allocations[0]?.ownerId);
+  if(allocations.some(a=>!sameStockMarket(firstOwner,people.get(a.ownerId))))
+    allocationIssues.push('Approve separate plans for stock in different realms, rulesets or factions.');
+  if(approved && allocations.reduce((n,a)=>n+a.quantity,0)!==approved.allocations.reduce((n,a)=>n+a.quantity,0))
+    allocationIssues.push('Current stock or eligibility no longer covers the saved reservation. Review and release it before approving changes.');
+  if(actors.size>1 && priced.lines.some(l=>l.internalUsed>0)){
+    priced.planningIssues.push('Cash and profit await verification of transfers between planned crafts.');
+    for(const key of ['cash','cashEstimate','cashKnown','fullCost','fullCostEstimate','fullCostKnown','proceeds','proceedsKnown','profit','profitEstimate'])priced[key]=null;
+    for(const l of priced.lines){l.proceeds=null;l.saleReason='Internal transfers require verification.';}
+  }
+  return {...priced,allocations,allocationIssues,approved};
+}
+
+export function createProductionPlan(host,{onChange=()=>{},onDepth=()=>{},request,getCharacters=()=>[],getFactory=()=>({characters:[],inventory:[],reservations:[]}),changeFactory}={}) {
   const state=readPlan();
-  let catalog=null,lookup=null,market=null,basis='recent',context='',value=null,notice='',deferred=false;
+  let catalog=null,lookup=null,market=null,basis='recent',context='',value=null,renderedRevision=null,notice='',deferred=false,changing=false;
   const depth=createPlanDepth({request,onChange:(source,improved)=>{
     if(improved)onDepth(source);
     if(source!==market)return;
@@ -247,6 +332,32 @@ export function createProductionPlan(host,{onChange=()=>{},onDepth=()=>{},reques
     const detail=m.assumedUnit!==null?num(remaining)+' estimated at '+money(m.assumedUnit)+' each':escapeText(m.reason);
     return amount+'<small class="pl-price-detail">'+progress+'</small><small class="pl-price-detail">'+detail+'</small>';
   }
+  function reservationPanel(){
+    const doc=getFactory(), reservations=doc.reservations||[];
+    const approved=reservations.find(r=>r.planId===state.approval);
+    const saved=Object.entries(state.saved||{});
+    const sameMarket=scope=>scope?.region===market?.region&&scope?.house_id===market?.house_id;
+    const plans=saved.map(([id,p])=>'<li>'+escapeText(p.name)+' · '+escapeText(p.market?.region)+' / '+escapeText((auctionHouses.get(p.market?.house_id)||[]).join(' · '))+
+      ' <button class="subtle-btn" data-open-draft="'+escapeText(id)+'" '+(size()||!sameMarket(p.market)?'disabled':'')+'>Open saved plan</button></li>').join('');
+    const holds=reservations.map(r=>'<li>'+escapeText(r.label)+' · '+num(r.allocations.reduce((n,a)=>n+a.quantity,0))+' units held '+
+      '<button data-release="'+escapeText(r.planId)+'" class="subtle-btn" '+(changing?'disabled':'')+'>Release stock</button></li>').join('');
+    const block=Boolean(value?.planningIssues.length||value?.allocationIssues.length);
+    const mayReserve=Boolean(value?.allocations.length&&!block&&changeFactory&&!changing);
+    const controls=approved?'<p>Reserved under '+escapeText(approved.label)+'. Release stock to edit this plan, or save it and start another.</p><button class="subtle-btn" data-new-draft>Save and start new plan</button>':
+      value&&size()&&changeFactory?'<label>Plan name <input data-plan-name maxlength="120" value="'+escapeText(state.name)+'" placeholder="Name this plan"></label> <button class="subtle-btn" data-reserve '+(mayReserve?'':'disabled')+'>Reserve allocated stock</button>':'';
+    if(!holds&&!plans&&!controls)return '';
+    return '<section class="pl-reservations"><h3>Stock reservations</h3>'+controls+
+      (holds?'<ul>'+holds+'</ul>':'')+(plans?'<h4>Saved plans</h4><p>Open a saved plan from an empty draft in its auction house.</p><ul>'+plans+'</ul>':'')+'</section>';
+  }
+  function stockInstructions(){
+    if(!value.allocations.length)return '';
+    const doc=getFactory(),who=id=>{const c=doc.characters.find(c=>c.id===id);return c?characterLabel(c):'Unknown character';};
+    return '<h3>Warehouse allocations</h3><ul>'+value.allocations.map(a=>{
+      const item=escapeText(catalog.items[a.itemId]?.name||'Item '+a.itemId);
+      const source=escapeText(who(a.ownerId))+' ('+escapeText(a.location)+')';
+      return '<li>'+num(a.quantity)+' × '+item+' · '+(a.ownerId===a.characterId?'Use from '+source:'Transfer from '+source+' to '+escapeText(who(a.characterId)))+'</li>';
+    }).join('')+'</ul>';
+  }
   function assignmentField(line) {
     const owner=state.assignments[line.id], people=getCharacters();
     const eligible=line.recipe?people.filter(c=>characterMatchesMarket(c,market) && evaluateEligibility(c,line.recipe).eligible===true):[];
@@ -271,12 +382,13 @@ export function createProductionPlan(host,{onChange=()=>{},onDepth=()=>{},reques
     if(!n||!catalog||!market){
       value=null;
       const text=!n?'Add a recipe from its detail panel to start a plan.':!catalog?'Loading the recipe catalog…':'Loading the selected auction house…';
-      host.innerHTML=header+'<p class="pl-empty">'+escapeText(context||text)+'</p>'+(context?'<p>'+text+'</p>':'');return;
+      host.innerHTML=header+'<p class="pl-empty">'+escapeText(context||text)+'</p>'+(context?'<p>'+text+'</p>':'')+reservationPanel()+'<p class="pl-notice" aria-live="polite">'+escapeText(notice)+'</p>';return;
     }
     let overheads={};
     try{overheads=JSON.parse(localStorage.getItem('goblinworks:craft-overheads'))||{};}catch{}
     const book=depth.book(market);
-    value=calculatePlan({...state,overheads},catalog,book,basis,lookup);
+    const doc=getFactory();renderedRevision=doc.revision;
+    value=calculateWarehousePlan({...state,overheads},catalog,book,basis,doc,lookup);
     const {lines,components,shopping,cash,cashEstimate,cashKnown,fullCost,fullCostEstimate,fullCostKnown,overhead,proceeds,proceedsKnown,profit,profitEstimate}=value;
     const label=basis==='recent'?'Inferred sales (24h)':'Current ask';
     const name=id=>escapeText(catalog.items[id]?.name||'Item '+id);
@@ -296,22 +408,30 @@ export function createProductionPlan(host,{onChange=()=>{},onDepth=()=>{},reques
     }).join('');
     const mats=shopping.map(m=>{
       const item=book.items[m.id];
+      const manual=Object.hasOwn(state.stock?.[market.region+':'+market.house_id]||{},m.id);
+      const provenance=manual?'Manual override':value.allocations.some(a=>a.itemId===m.id)?'Warehouse allocation':'No stock allocated';
+      const reset=manual?'<button class="text-btn" data-auto="'+m.id+'">Use warehouse</button>':'';
       const valuation=m.owned>0 && m.replacement===null?'<small class="pl-price-detail">Market valuation · '+num(m.replacementCovered)+' of '+num(m.needed)+' verified. '+escapeText(m.replacementReason)+'</small>':'';
-      return '<tr><td><strong>'+name(m.id)+'</strong>'+valuation+'</td><td>'+money(item?.lowest)+'</td><td>'+num(m.needed)+'</td><td><input type="number" min="0" max="1000000000" data-owned="'+m.id+'" aria-label="Owned '+name(m.id)+'" value="'+m.owned+'"></td><td>'+num(m.buy)+'</td><td>'+materialCost(m)+'</td></tr>';
+      return '<tr><td><strong>'+name(m.id)+'</strong>'+valuation+'</td><td>'+money(item?.lowest)+'</td><td>'+num(m.needed)+'</td><td><input type="number" min="0" max="1000000000" data-owned="'+m.id+'" aria-label="Owned '+name(m.id)+'" value="'+m.owned+'"><small>'+provenance+'</small>'+reset+'</td><td>'+num(m.buy)+'</td><td>'+materialCost(m)+'</td></tr>';
     }).join('');
     const comps=components.map(c=>'<div class="pl-component"><div><strong>'+name(c.id)+'</strong><small>'+num(c.needed)+' required'+(c.choice?' · '+num(c.runs)+' subcrafts'+(c.surplusUsed?' · '+num(c.surplusUsed)+' excess used in plan':'')+(c.surplus?' · '+c.surplus+' surplus':''):'')+'</small></div><select aria-label="Source for '+name(c.id)+'" data-source="'+c.id+'"><option value="">Buy at auction</option>'+c.choices.map(r=>'<option value="'+escapeText(r.id)+'" '+(c.choice===r?'selected':'')+'>Make · '+escapeText(r.name)+' ('+escapeText(r.profession)+')</option>').join('')+'</select></div>').join('');
     host.innerHTML=header+'<p class="pl-scope">'+escapeText([market.region,market.ruleset,market.house,label].join(' · '))+'</p>'+
       (context?'<p class="pl-market-status">'+escapeText(context)+'</p>':'')+
-      value.planningIssues.map(issue=>'<p class="pl-warning">'+escapeText(issue)+'</p>').join('')+
+      [...value.planningIssues,...value.allocationIssues].map(issue=>'<p class="pl-warning">'+escapeText(issue)+'</p>').join('')+
       '<div class="pl-metrics">'+metrics+'</div><p class="pl-footnote">Owned materials reduce cash required. Crafting overhead for this plan is '+money(overhead)+'.</p>'+
       '<h3>Planned crafts</h3><div class="pl-scroll"><table><thead><tr><th>Recipe</th><th>Crafts</th><th>Output</th><th>Est. after fees</th><th></th></tr></thead><tbody>'+products+'</tbody></table></div>'+
       (comps?'<details class="pl-components"'+(expanded?' open':'')+'><summary>Buy or make components <span>'+components.length+'</span></summary><p>Making a component replaces its purchase with the materials for whole subcrafts. Other inputs in this plan can use the surplus. Any remaining units stay in inventory.</p>'+comps+'</details>':'')+
-      '<div class="pl-shop-head"><h3>Material shopping list</h3><button data-copy class="subtle-btn">Copy shopping list</button></div><div class="pl-scroll"><table><thead><tr><th>Material</th><th>Lowest ask / unit</th><th>Required</th><th>Owned</th><th>To buy</th><th>Buy cost</th></tr></thead><tbody>'+mats+'</tbody></table></div><p data-depth-status aria-live="polite" class="pl-depth-status"></p><p aria-live="polite" class="pl-notice">'+escapeText(notice)+'</p>';
+      '<div class="pl-shop-head"><h3>Material shopping list</h3><button data-copy class="subtle-btn">Copy shopping list</button></div><div class="pl-scroll"><table><thead><tr><th>Material</th><th>Lowest ask / unit</th><th>Required</th><th>Owned</th><th>To buy</th><th>Buy cost</th></tr></thead><tbody>'+mats+'</tbody></table></div><p data-depth-status aria-live="polite" class="pl-depth-status"></p>'+stockInstructions()+reservationPanel()+'<p aria-live="polite" class="pl-notice">'+escapeText(notice)+'</p>';
+    if(value.approved || changing){
+      for(const field of host.querySelectorAll('[data-quantity],[data-owned],[data-source],[data-assignee],[data-remove],[data-auto]'))field.disabled=true;
+    }
     if(focusKey)[...host.querySelectorAll('['+focusKey+']')].find(el=>el.getAttribute(focusKey)===focusValue)?.focus({preventScroll:true});
     checkDepth();
   }
   host.addEventListener('change',e=>{
     const el=e.target;
+    if(el.matches('[data-plan-name]')){state.name=el.value.trim();persist();return;}
+    if(value?.approved||changing)return;
     if(el.matches('[data-quantity]')||el.matches('[data-owned]')){
       if(!el.value||!el.checkValidity()||!Number.isSafeInteger(Number(el.value))){el.reportValidity();return;}
       if(el.hasAttribute('data-quantity'))state.lines[el.dataset.quantity]=Number(el.value);
@@ -331,6 +451,47 @@ export function createProductionPlan(host,{onChange=()=>{},onDepth=()=>{},reques
     replacement?.focus({preventScroll:true});
   });
   host.addEventListener('click',async e=>{
+    const open=e.target.closest('[data-open-draft]');
+    if(open && !size()){
+      const old=state.saved[open.dataset.openDraft];
+      if(!old||market?.region!==old.market?.region||market?.house_id!==old.market?.house_id)return;
+      delete state.saved[open.dataset.openDraft];Object.assign(state,old);
+      delete state.market;notice='Saved plan opened.';change();return;
+    }
+    if(e.target.closest('[data-new-draft]') && value?.approved){
+      const id=value.approved.planId;
+      state.saved[id]={approval:id,name:value.approved.label,lines:state.lines,stock:state.stock,methods:state.methods,assignments:state.assignments,
+        market:{region:market.region,house_id:market.house_id}};
+      Object.assign(state,{approval:null,name:'',lines:{},stock:{},methods:{},assignments:{}});
+      notice='Previous plan saved. Its allocated stock remains reserved.';change();return;
+    }
+    const reserve=e.target.closest('[data-reserve]'),release=e.target.closest('[data-release]');
+    if((reserve||release)&&changeFactory&&!changing){
+      const name=host.querySelector('[data-plan-name]');
+      if(reserve && !name?.value.trim()){notice='Enter a name to reserve this plan’s stock.';name?.focus();host.querySelector('.pl-notice').textContent=notice;return;}
+      if(reserve && (!value?.allocations.length||value.planningIssues.length||value.allocationIssues.length))return;
+      if(reserve && renderedRevision!==getFactory().revision){notice='Factory stock changed. Review the current allocations before reserving.';render();return;}
+      const revision=renderedRevision;
+      changing=true;
+      try{
+        if(release){
+          const id=release.dataset.release;
+          await changeFactory('releasePlan',{planId:id});
+          if(state.approval===id)state.approval=null;
+          if(state.saved[id])state.saved[id].approval=null;
+          notice='Stock released and available to other plans.';
+        }else{
+          const planId=crypto.randomUUID(),label=name.value.trim();
+          const allocations=value.allocations.map(({inventoryId,characterId,quantity})=>({inventoryId,characterId,quantity}));
+          await changeFactory('reservePlan',{planId,label,allocations},revision);
+          state.name=label;state.approval=planId;notice='Allocated warehouse stock reserved.';
+        }
+      }catch(error){notice='Could not change the reservation. '+error.message;}
+      finally{changing=false;change();}return;
+    }
+    if(value?.approved || changing)return;
+    const reset=e.target.closest('[data-auto]');
+    if(reset&&market){delete state.stock[market.region+':'+market.house_id]?.[reset.dataset.auto];notice='Warehouse allocation restored.';change();return;}
     const remove=e.target.closest('[data-remove]');
     if(remove){delete state.lines[remove.dataset.remove];delete state.assignments[remove.dataset.remove];change();return;}
     if(!e.target.closest('[data-copy]')||!value)return;
@@ -344,7 +505,7 @@ export function createProductionPlan(host,{onChange=()=>{},onDepth=()=>{},reques
   });
   return {
     add(id,qty=1,characterId=''){
-      if(typeof id!=='string'||!count(qty,maxCrafts)||qty<1)return false;
+      if(changing || (getFactory().reservations||[]).some(r=>r.planId===state.approval) || typeof id!=='string'||!count(qty,maxCrafts)||qty<1)return false;
       const previous=safeQty(state.lines[id],maxCrafts);
       if(previous+qty>maxCrafts || (previous>0 && (state.assignments[id]||'')!==(characterId||'')))return false;
       state.lines[id]=previous+qty;
@@ -358,6 +519,7 @@ export function createProductionPlan(host,{onChange=()=>{},onDepth=()=>{},reques
       market=nextMarket;basis=nextBasis;context=nextContext;
       if(switched)render();else refresh();
     },
+    factoryChanged(){if(host.hidden)deferred=true;else refresh();},
     count:size,render,priceBook:depth.book
   };
 }

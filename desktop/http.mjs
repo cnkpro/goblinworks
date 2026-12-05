@@ -42,7 +42,7 @@ export function isSourceLink(value) {
   try { return sourceLinks.has(new URL(value).href); } catch { return false; }
 }
 
-export function createAppHandler({publicDir, service, addon, factory, chooseAddonFolder, software, restartForUpdate, depthReader = createDepthReader()}) {
+export function createAppHandler({publicDir, service, addon, factory, characterImport, chooseAddonFolder, software, restartForUpdate, depthReader = createDepthReader()}) {
   const root = resolve(publicDir);
   return async request => {
     const url = appAddress(request.url);
@@ -52,7 +52,7 @@ export function createAppHandler({publicDir, service, addon, factory, chooseAddo
     const json = (object, status) => response(JSON.stringify(object), status, media['.json']);
     if (!url) return response('Unknown application origin.', 403);
     if (url.pathname === '/api/factory' || url.pathname.startsWith('/api/factory/')) {
-      return handleFactory({request, pathname:url.pathname, factory, json});
+      return handleFactory({request, pathname:url.pathname, factory, characterImport, json});
     }
     if (url.pathname.startsWith('/api/software/')) {
       if (!software) return json({error:'Software updates unavailable.'}, 503);

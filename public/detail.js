@@ -105,9 +105,9 @@ export function renderDetail(container, row, {saved = false, onToggle, basis = '
   const factoryOpen = sameRecipe && container.querySelector('.rd-factory')?.open;
   const assigned = sameRecipe && container.querySelector('.rd-assignee')?.value;
   const timingOpen = sameRecipe && container.querySelector('.rd-timing')?.open;
-  const timeField=container.querySelector('.rd-seconds');
-  const editingTime=sameRecipe && timeField===document.activeElement;
-  const draftTime=editingTime ? timeField.value : null;
+  const active=sameRecipe && container.contains(document.activeElement)?document.activeElement:null;
+  const draftClass=['rd-extra','rd-seconds','rd-assignee'].find(cls=>active?.classList.contains(cls));
+  const draftValue=active?.value;
   container.dataset.rdKey = row?.key ?? '';
   if (!row) {
     container.innerHTML = `<section class="rd-panel"><div class="rd-eyebrow">${svg('book')} Recipe details</div><p class="rd-empty">Select a recipe to see its costs and estimated profit.</p></section>`;
@@ -140,7 +140,7 @@ export function renderDetail(container, row, {saved = false, onToggle, basis = '
       <div class="rd-batch">${batch}${row.yield_variable ? ' · minimum yield' : ''}</div>
     </div>
     ${factoryDetail(characters,recipe)}
-    ${characters?.some(({result})=>result.eligible===true)?`<label class="rd-time">Assign craft to<select class="rd-assignee"><option value="">Unassigned</option>${characters.filter(({result})=>result.eligible===true).map(({character})=>'<option value="'+escapeText(character.id)+'" '+(character.id===assigned?'selected':'')+'>'+escapeText(characterLabel(character))+'</option>').join('')}</select></label>`:''}
+    ${characters && (assigned || characters.some(({result})=>result.eligible===true))?`<label class="rd-time">Assign craft to<select class="rd-assignee"><option value="">Unassigned</option>${assigned&&!characters.some(({character,result})=>character.id===assigned && result.eligible===true)?'<option disabled selected value="'+escapeText(assigned)+'">Previous assignment unavailable</option>':''}${characters.filter(({result})=>result.eligible===true).map(({character})=>'<option value="'+escapeText(character.id)+'" '+(character.id===assigned?'selected':'')+'>'+escapeText(characterLabel(character))+'</option>').join('')}</select></label>`:''}
     ${onAdd?`<button class="rd-add" type="button">${icon('plus')} Add to production plan</button>`:''}
     <div class="rd-section"><h4>Cost breakdown</h4>
     <dl class="rd-lines">${line('Estimated gross sale', coins(gross), means)}
@@ -177,6 +177,9 @@ export function renderDetail(container, row, {saved = false, onToggle, basis = '
     if (!seconds.validity.valid) {seconds.reportValidity();return;}
     onTime?.(seconds.value===''?null:Number(seconds.value));
   });
-  if (editingTime&&seconds) {seconds.value=draftTime;seconds.focus({preventScroll:true});}
+  if (draftClass) {
+    const field=container.querySelector('.'+draftClass);
+    if(field){field.value=draftValue;field.focus({preventScroll:true});}
+  }
   if (restore) toggle.focus({preventScroll:true});
 }

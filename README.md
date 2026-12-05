@@ -52,6 +52,12 @@ Open **My Factory → Characters** to add a character and its professions. Recor
 
 The desktop app stores your factory profile locally. Use My Factory to export or restore the JSON document. Back up the entire desktop profile to include market settings, favorites and the current planning draft as well. See the [factory acceptance guide](docs/FACTORY_ACCEPTANCE.md) for a walkthrough.
 
+### Warehouse and character sync
+
+In **My Factory → Warehouse**, select an owned material such as Rugged Leather to see which recipes consume it, what each craft still needs and how its result compares with selling the leather. Assign a crafter to apply compatible stock to a production plan. Name the plan to reserve stock across drafts.
+
+After connecting the addon, open a profession and your character bank in WoW. Type `/reload` or log out to save observations. Open the synchronization panel in My Factory and choose the ruleset for each new character. Goblinworks checks for subsequent saved observations once a minute while it runs. You can also enter characters, bags, bank, mail, auctions and warehouse items manually. [Tutorial](docs/TUTORIAL.md) · [Factory release report](docs/FACTORY_REPORT.md) · [Verified game interfaces](docs/FACTORY_ADDON_API.md)
+
 ## Run from source
 
 Use Node.js 24 and npm. From a terminal:

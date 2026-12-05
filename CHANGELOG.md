@@ -14,3 +14,10 @@ Baseline audit started from 1.1.0-alpha.4. This document records the changes and
 - Added local character profiles, account and realm identities, profession skills, and searchable learned, unlearned and unknown recipes.
 - My Factory shows character opportunities and unlock requirements. Explorer filters and optional planner assignments use the same eligibility checks.
 - Added revision-checked local storage with JSON export, validated restore and recovery from the previous saved document.
+
+## 1.3 warehouse and game observations
+
+- The warehouse records owner, item, physical market, location, binding, acquisition cost, reserved quantities, timestamp and source. An ingredient opens an indexed list of the Forever recipes that use it, with a comparison against selling the same raw units.
+- Assigned production drafts draw on compatible stock, show donor-to-crafter transfers, and combine shopping needs. Named reservations protect allocated units across approved plans. Manual owned quantities and strategic reserves remain under player control.
+- The addon records supported character, profession, cooldown, bag and open character-bank observations. The desktop imports saved game files on demand and checks once a minute while running. The player supplies the ruleset for each newly discovered character.
+- Local profiles migrate from schema 1 to 2. Partial, duplicate, malformed and stale observations are handled separately. The overview shows recorded balances, price coverage, cooldowns and active-plan shortages.

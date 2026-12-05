@@ -2,6 +2,7 @@ import {app, BrowserWindow, dialog, Menu, nativeImage, powerMonitor, protocol, s
 import {mkdtempSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join, relative, resolve, sep} from 'node:path';
+import {createCharacterImport} from './factory/character-import.mjs';
 import {createFactoryStore} from './factory/storage.mjs';
 import {createAddonBridge} from './addon-bridge.mjs';
 import {createMarketService} from './markets/index.mjs';
@@ -23,7 +24,7 @@ protocol.registerSchemesAsPrivileged([{
   privileges:{standard:true, secure:true, supportFetchAPI:true, corsEnabled:true},
 }]);
 
-let mainWindow, tray, service, addon, choosingFolder = false, quitting = false, keepUpdating = false;
+let mainWindow, tray, service, addon, characterImport, choosingFolder = false, quitting = false, keepUpdating = false;
 let software, relaunchAfterUpdate = false, shutdownComplete = false;
 function showWindow() {
   if (mainWindow && !mainWindow.isDestroyed()) {
@@ -173,8 +174,9 @@ async function start() {
   software = createSoftwareUpdates({version:app.getVersion(), enabled:enableSoftwareUpdates,
     source:enableSoftwareUpdates ? createUpdateSource() : null, installer,
     cacheDir:join(userData,'software-updates','downloads')});
-  const factory = createFactoryStore({userData});
-  protocol.handle('app', createAppHandler({publicDir, service, addon, factory, chooseAddonFolder, software, restartForUpdate}));
+  const factory = createFactoryStore({userData,catalog});
+  characterImport=createCharacterImport({addon,factory,catalog});
+  protocol.handle('app', createAppHandler({publicDir, service, addon, factory, characterImport, chooseAddonFolder, software, restartForUpdate}));
   const localSession = session.defaultSession;
   localSession.setPermissionRequestHandler((webContents, permission, callback) => {
     callback(permission === 'clipboard-sanitized-write' && isDocument(webContents.getURL()));
@@ -203,9 +205,11 @@ async function start() {
   mainWindow.once('ready-to-show', () => { if (!smoke) showWindow(); });
   if (!smoke) {
     Promise.resolve(service.start()).catch(error=>console.error('Automatic update failed:', error.message));
+    characterImport.start();
     software.start().catch(error=>console.warn('Software update check:', error.message));
     powerMonitor.on('resume', () => {
       Promise.resolve(service.checkDue()).catch(error=>console.error('Unable to check after wake:', error.message));
+      characterImport.sync().catch(error=>console.warn('Character import:',error.message));
       software.checkDue().catch(error=>console.warn('Software update check:', error.message));
     });
   }
@@ -235,7 +239,7 @@ if (!app.requestSingleInstanceLock()) {
     if (quitting) return;
     quitting = true;
     Promise.allSettled([
-      Promise.resolve().then(async()=>{ try { await service.stop(); } finally { await addon?.stop(); } }),
+      Promise.resolve().then(async()=>{ try { await characterImport?.stop(); await service.stop(); } finally { await addon?.stop(); } }),
       Promise.resolve().then(()=>software?.stop({relaunch:relaunchAfterUpdate})),
     ]).then(([market, update])=>{
       if (market.status === 'rejected') console.warn('Market shutdown:', market.reason.message);

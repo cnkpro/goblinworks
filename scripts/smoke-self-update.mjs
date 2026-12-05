@@ -46,9 +46,15 @@ async function verify(platform, arch) {
     const roster = await factory.change(0,'saveCharacter',{character:{
       account:'Smoke', name:'Testing', realm:'Example', region:'EU', ruleset:'PvP', faction:'Horde',
     }});
-    const beforeUpdate = await factory.change(roster.revision,'setOwnership',{
+    const ownership = await factory.change(roster.revision,'setOwnership',{
       id:roster.characters[0].id, recipeIds:['Cooking:2538'], state:'learned',
     });
+    const stock = await factory.change(ownership.revision,'saveInventory',{entry:{
+      characterId:roster.characters[0].id,itemId:8170,location:'warehouse',binding:'unbound',
+      quantity:5,strategicReserve:1,acquisitionUnitCopper:20,
+    }});
+    const beforeUpdate = await factory.change(stock.revision,'reservePlan',{planId:'smoke',label:'Update test',
+      allocations:[{inventoryId:stock.inventory[0].id,characterId:roster.characters[0].id,quantity:3}]});
     // Only the child waits for the helper handshake. The helper must then
     // detect that child's real exit before replacing the app.
     run(process.execPath,[script,'--stage',profile,exe,zip,version]);

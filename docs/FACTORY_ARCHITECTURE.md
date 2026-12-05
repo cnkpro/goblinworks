@@ -43,3 +43,21 @@ The desktop writes `factory/profile.json` in the application's user-data folder.
 After a restart, a missing or damaged profile can recover automatically from a valid previous revision. Goblinworks preserves the exact damaged bytes under `factory/profile-damaged-<id>.json` before replacing the live file. If both copies are damaged, or a newer app created the profile, Goblinworks reports a read error and leaves the files intact. Version 1 is the first roster document schema.
 
 If the primary profile is malformed and the previous save validates, the store keeps a byte-for-byte copy of the damaged document before restoring the previous save. A newer unsupported schema, an oversized file or a filesystem permission error requires attention and leaves the existing document in place.
+
+## Warehouse and synchronization
+
+| Decision | Consequence |
+| --- | --- |
+| Keep reservations and their stock lots in the same versioned document. | A single revision-checked commit checks quantities, strategic reserves, recipient identity, market and transferability. Releasing a plan makes its units available again. |
+| Separate physical markets from auction pricing scope. | Sharing a house book permits price comparison. Transfers also need matching region, realm, ruleset, faction and compatible binding. |
+| Index master recipes by their ingredient and output item IDs. | A material opens its actual direct consumers. Each selected character is evaluated using the existing ownership and eligibility engine. |
+| Preserve confirmed stock when only part of a location is visible. | A complete location may become empty. A partial read records coverage and keeps previous balances. A stock count below an existing hold prompts review before the import can replace that location. |
+| Map the game character explicitly on its first import. | A player chooses the realm ruleset and can link a manually named local account. The selected quote market for in-game tooltips does not assign a physical realm to imported goods. |
+
+The desktop discovers the exact filename under account and realm/character SavedVariables directories in the linked installation. A literal-only reader accepts one `GoblinworksAccountData` assignment with strings, whole numbers, booleans and tables. It caps file size at 8 MiB, nesting at 32 and parsed values at 500,000, and rejects linked paths. Records are keyed by game account, region and character GUID. Prices never pass through this import path.
+
+Each character, profession and inventory location has its own observation clock. Newer character facts may fill fields that have no manual override. A profession window supplies positive learned recipe IDs. A manual ownership choice pins that recipe until set back to unknown. A manual stock entry takes precedence over that character's same item and location, including different binding buckets. Historical unit cost is entered by the player. When ownership, price depth, account binding or inventory coverage is unknown, the UI keeps that uncertainty visible.
+
+The renderer's factory document and the existing plan draft have different lifetimes. JSON export includes local character records, warehouse balances, observations and stock reservations. A full desktop profile backup also includes draft recipes, assignment settings, favorites and the market cache.
+
+If a complete game observation falls below active holds or a strategic reserve, Goblinworks quarantines the affected synchronized location. Existing holds are preserved for review, and that location supplies no new units to other plans. Releasing or adjusting the conflicting hold lets the same saved observation reconcile on the next import.

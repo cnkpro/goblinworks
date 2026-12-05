@@ -21,7 +21,7 @@ async function fixture(t) {
   await mkdir(addonDir);
   await mkdir(root,{recursive:true});
   await Promise.all(Object.entries({'Goblinworks.toc':'## X-Goblinworks-Addon: 1\n## Version: 1.1.0-alpha.3\nSnapshot.lua\nGoblinworks.lua',
-    'Goblinworks.lua':'-- client','Snapshot.lua':'-- no data','LICENSE.txt':'MIT License'}).map(([name,data])=>writeFile(join(addonDir,name),data)));
+    'Goblinworks.lua':'-- client','CharacterExport.lua':'-- observations','Snapshot.lua':'-- no data','LICENSE.txt':'MIT License'}).map(([name,data])=>writeFile(join(addonDir,name),data)));
   const records = new Map(), service = {
     async status() { return {markets:[...records.values()].map(({state}) => state)}; },
     async getMarket(region,id) { return records.get(region+id)?.market || null; }
