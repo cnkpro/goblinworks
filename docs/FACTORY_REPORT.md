@@ -17,6 +17,12 @@ Goblinworks now supports a character-specific manufacturing workflow from an own
 
 The final local 1.3 suite passed 97 of 98 Node tests. The Windows-only rollback test is delegated to the Windows build. Both Lua test files passed. Desktop and 375-pixel Chromium checks covered creating three profession profiles, filtered ownership, transfers and held stock. A further 15,000 generated one-tier plans exercised allocation conservation. A serialized Lua export from the synthetic Forever client also passed through the desktop importer with EU and NA characters.
 
+### Published release results
+
+The final release passed on Apple silicon, Intel macOS and Windows x64, including a packaged launch and native update on each platform. Windows passed all 98 Node tests, including the locked-file rollback case. The publish job ran both addon suites under Lua 5.1. All three downloaded public bundles matched the published SHA-256 manifest. The download page serves those same three archives. [Native build and test results](https://github.com/cnkpro/goblinworks/actions/runs/47533404272) · [Download Goblinworks](https://cnkpro.github.io/goblinworks/)
+
+A separate Apple silicon test opened a 1.2 installation with a fictional character, known recipe, gold balance, favorite and a connected mock NA auction house. The app downloaded the public 1.3 archive from GitHub, applied it on quit, migrated the roster, and installed the new addon exporter in the linked game folder. Its prior market selection survived. An earlier attempt with the disposable app inside the development Documents workspace hit a staging cleanup error. The same public update succeeded from a separate local folder. Install the Mac app in a writable Applications folder as described in the tutorial.
+
 ## Game API verification
 
 The pinned Forever 1.60.1.71309 client UI and API definitions establish the character identity, realm and region functions, gold and server clock, seven profession slots, guarded local recipe enumeration, recipe cooldowns and container records. Character-bank scans require access to purchased character-bank tabs. The [API evidence and in-game checklist](FACTORY_ADDON_API.md) identifies source paths and describes the synthetic verification. A logged-in player still needs to check an actual profession, character bank and logout or reload on their game installation.
