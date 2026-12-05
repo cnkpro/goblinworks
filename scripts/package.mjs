@@ -1,0 +1,111 @@
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { createReadStream } from 'node:fs';
+import { access, cp, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = fileURLToPath(new URL('../', import.meta.url));
+const metadata = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'));
+const product = metadata.productName;
+const targets = {darwin: ['arm64', 'x64'], win32: ['x64']};
+const release = path.join(root, 'release');
+const [command, platform = process.platform, arch = process.arch] = process.argv.slice(2);
+const archiveName = (os, cpu) => `${product}-${metadata.version}-${os === 'darwin' ? 'macOS' : 'Windows'}-${cpu}.zip`;
+
+function run(executable, args, options = {}) {
+  const result = spawnSync(executable, args, { stdio: 'inherit', ...options });
+  if (result.error) throw result.error;
+  if (result.status !== 0) throw new Error(`${executable} exited with ${result.signal || result.status}`);
+}
+
+async function checksums() {
+  const entries = [];
+  for (const [os, cpus] of Object.entries(targets)) {
+    for (const cpu of cpus) {
+      const file = archiveName(os, cpu);
+      const digest = createHash('sha256');
+      for await (const chunk of createReadStream(path.join(release, file))) digest.update(chunk);
+      entries.push(`${digest.digest('hex')}  ${file}`);
+    }
+  }
+  await writeFile(path.join(release, 'SHA256SUMS.txt'), entries.join('\n') + '\n');
+}
+
+function locations() {
+  if (!targets[platform]?.includes(arch)) throw new Error('Choose darwin arm64, darwin x64, or win32 x64.');
+  const folder = path.join(release, 'unpacked', `${platform}-${arch}`);
+  const app = path.join(folder, product + (platform === 'darwin' ? '.app' : ''));
+  const executable = platform === 'darwin'
+    ? path.join(app, 'Contents', 'MacOS', product)
+    : path.join(app, product + '.exe');
+  return {folder, app, executable};
+}
+
+async function copyGuides(destination) {
+  await cp(path.join(root, 'README.md'), path.join(destination, 'README.md'));
+  await cp(path.join(root, 'docs'), path.join(destination, 'docs'), {recursive: true});
+}
+
+async function build() {
+  const {folder, app} = locations();
+  if (platform === 'darwin' && process.platform !== 'darwin') throw new Error('A macOS build requires a Mac for bundle signing.');
+  const {packager} = await import('@electron/packager');
+  const scratch = await mkdtemp(path.join(tmpdir(), 'goblinworks-build-'));
+  try {
+    const source = path.join(scratch, 'source');
+    await mkdir(source);
+    // Only the files needed to run the app enter the installed application.
+    // Repositories, user data and development dependencies stay out of packages.
+    const {devDependencies, scripts, engines, ...appMetadata} = metadata;
+    await writeFile(path.join(source, 'package.json'), JSON.stringify(appMetadata, null, 2));
+    await Promise.all(['desktop', 'public'].map(dir =>
+      cp(path.join(root, dir), path.join(source, dir), {recursive: true})
+    ));
+    await copyGuides(source);
+    const [packed] = await packager({
+      dir: source, out: path.join(scratch, 'packed'), name: product, platform, arch,
+      electronVersion: devDependencies.electron, appVersion: metadata.version,
+      appBundleId: 'com.cnkpro.goblinworks', appCategoryType: 'public.app-category.utilities',
+      asar: true, prune: false, overwrite: true,
+      icon: path.join(root, 'packaging', product),
+      win32metadata: {CompanyName: 'cnkpro', FileDescription: metadata.description, OriginalFilename: product + '.exe'},
+    });
+    await rm(folder, {recursive: true, force: true});
+    await mkdir(folder, {recursive: true});
+    // Copy instead of rename across devices when the system temp folder and
+    // checkout are on different drives. Preserve framework-relative symlinks.
+    const original = platform === 'darwin' ? path.join(packed, product + '.app') : packed;
+    await cp(original, app, {recursive: true, verbatimSymlinks: true});
+    const zip = path.join(release, archiveName(platform, arch));
+    const tempArchive = zip.replace(/\.zip$/, '.partial.zip');
+    await rm(tempArchive, {force: true});
+    if (platform === 'darwin') {
+      run('/usr/bin/codesign', ['--force', '--deep', '--sign', '-', app]);
+      run('/usr/bin/codesign', ['--verify', '--deep', '--strict', app]);
+      await copyGuides(folder);
+      run('/usr/bin/ditto', ['-c', '-k', '--norsrc', '--noextattr', folder, tempArchive]);
+    } else {
+      await copyGuides(app);
+      // Current Windows and macOS both ship bsdtar with ZIP support.
+      run(process.platform === 'win32' ? 'tar.exe' : 'tar', ['-a', '-cf', tempArchive, '-C', folder, product]);
+    }
+    await rename(tempArchive, zip);
+    console.log(`Built ${zip}`);
+  } finally {
+    await rm(scratch, {recursive: true, force: true, maxRetries: 3});
+  }
+}
+
+async function smoke() {
+  const {executable} = locations();
+  await access(executable);
+  if (platform !== process.platform) throw new Error('Run the smoke test on the packaged operating system.');
+  run(executable, ['--smoke-test'], {timeout: 120000, windowsHide: true});
+}
+
+if (command === 'build') await build();
+else if (command === 'smoke') await smoke();
+else if (command === 'checksums') await checksums();
+else throw new Error('Use build, smoke, or checksums.');

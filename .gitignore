@@ -1,0 +1,10 @@
+node_modules/
+dist/
+release/
+out/
+build/
+.cache/
+.DS_Store
+Thumbs.db
+__pycache__/
+*.pyc

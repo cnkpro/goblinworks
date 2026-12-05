@@ -1,0 +1,19 @@
+#plan-host{padding:clamp(16px,2.4vw,36px);border:1px solid var(--line,#324037);border-radius:11px;background:var(--surface,#19221f);color:var(--ink,#edf1e9)}
+.pl-heading,.pl-shop-head,.pl-component{display:flex;align-items:center;justify-content:space-between;gap:15px}
+.pl-heading p,.pl-footnote,.pl-scope,.pl-empty,.pl-components p,.pl-notice{color:var(--muted,#adbaaf)}
+.pl-heading p,.pl-scope{margin:6px 0}.pl-scope{font-weight:600}.pl-empty{padding:28px 0}
+.pl-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:18px 0 7px}
+.pl-metrics>div{background:var(--field,#111b17);border:1px solid var(--line);border-radius:7px;padding:13px 15px}
+.pl-metrics span:first-child{display:block;color:var(--muted);font-size:.875rem}
+.pl-metrics strong{font:650 1.35rem var(--display);display:block;margin-top:3px}
+.pl-money{display:inline!important;color:inherit!important;font-size:inherit!important;font-variant-numeric:tabular-nums;white-space:nowrap}.pl-money small{display:inline!important;font-size:.73em!important;color:inherit!important}
+.pl-missing,.pl-footnote{font-size:.88rem;color:var(--muted)}#plan-host h3{margin:22px 0 9px;font:600 1.15rem var(--display)}
+.pl-scroll{overflow-x:auto;border:1px solid var(--line);border-radius:7px}.pl-scroll table{min-width:540px}
+#plan-host table td{font-variant-numeric:tabular-nums}#plan-host td:first-child strong,#plan-host td:first-child small{display:block}#plan-host td:first-child small,.pl-component small{color:var(--muted);font-size:.8rem}
+#plan-host input{max-width:95px;width:100%;border:1px solid var(--line);border-radius:5px;padding:6px 8px;background:var(--field);color:var(--ink)}
+.pl-remove{color:var(--muted);text-decoration:underline;text-underline-offset:3px}.pl-remove:hover{color:var(--ink)}
+.pl-components{margin:18px 0;border:1px solid var(--line);padding:11px 15px;border-radius:7px}
+.pl-components summary{cursor:pointer;font-weight:600}.pl-components summary span{color:var(--muted);font-size:.85rem;margin-left:4px}
+.pl-components p{font-size:.9rem;margin:10px 0}.pl-component{padding:7px 0}.pl-component small{display:block}.pl-component select{max-width:50%}
+.pl-shop-head{margin:18px 0 8px}.pl-shop-head h3{margin:0!important}.pl-notice{margin:8px 0}.pl-warning{margin:10px 0;color:#e8c987}
+@media(max-width:700px){.pl-metrics{grid-template-columns:1fr 1fr}.pl-scroll table{min-width:475px}.pl-metrics>div{padding:10px}.pl-heading,.pl-shop-head{align-items:flex-start}}

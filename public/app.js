@@ -1,0 +1,447 @@
+import {parseReport} from './data.js';
+import {renderDetail, picture, coins, figures} from './detail.js';
+import {priceRecipe} from './production.js';
+import {createMarketFeed} from './live.js';
+import {createProductionPlan} from './plan.js';
+import {icon} from './icons.js';
+
+const $ = id => document.getElementById(id);
+const fmt = new Intl.NumberFormat('en');
+const ratioFormat = new Intl.NumberFormat('en', {maximumFractionDigits:1});
+const utcFormat = new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeStyle:'short',timeZone:'UTC'});
+const utc = value => Number.isFinite(Date.parse(value)) ? utcFormat.format(Date.parse(value))+' UTC' : '';
+const esc = value => String(value ?? '').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[char]);
+const smallerScreen = matchMedia('(max-width:900px)');
+const scopeIds = ['region','ruleset','house'];
+const scopeLabels = {
+  region:{'*':'All regions',EU:'Europe (EU)',NA:'North America (NA)'},
+  ruleset:{'*':'All rulesets',PvP:'PvP',PvE:'PvE',RP:'RP','RP-PvP':'RP-PvP'},
+  house:{'*':'All houses',Alliance:'Alliance',Horde:'Horde',Blackwater:'Blackwater (neutral)'}
+};
+const houses = new Map([
+  [110,['PvP','Alliance']], [113,['PvP','Horde']], [116,['PvP','Blackwater']],
+  [111,['PvE','Alliance']], [114,['PvE','Horde']], [117,['PvE','Blackwater']],
+  [119,['RP','Alliance']], [120,['RP','Horde']], [121,['RP','Blackwater']],
+  [123,['RP-PvP','Alliance']], [124,['RP-PvP','Horde']], [125,['RP-PvP','Blackwater']]
+]);
+const defaults = {region:'EU',ruleset:'PvP',house:'Alliance',profession:'*',basis:'recent',status:'profitable',sort:'profit',crafts:1};
+const pageSize = 12;
+const read = (key, fallback, prefix='goblinworks:') => {
+  try { return JSON.parse(localStorage.getItem(prefix+key)) ?? fallback; } catch { return fallback; }
+};
+function persist(key,value) {
+  try { localStorage.setItem('goblinworks:'+key,JSON.stringify(value)); }
+  catch { announce('Local storage is unavailable. Changes apply until you quit.'); }
+}
+function announce(message) { $('alert').textContent=message; $('alert').hidden=!message; }
+function field(id, choices, preferred) {
+  const options=choices.map(([value,label])=>new Option(label,value));
+  $(id).replaceChildren(...options);
+  $(id).value=options.some(o=>o.value===preferred) ? preferred : options[0]?.value || '';
+}
+function setChoice(id, value, fallback) {
+  $(id).value=[...$(id).options].some(o=>o.value===value) ? value : fallback;
+}
+const oldFavorites=read('watchlist',[],'copper-ladle:');
+const migrated=Array.isArray(oldFavorites) ? oldFavorites.map(key=>String(key).match(/^[^|]+\|\d+\|(\d+)$/)?.[1]).filter(Boolean).map(id=>'Cooking:'+id) : [];
+const storedFavorites=read('favorites',null);
+const favorites=new Set(Array.isArray(storedFavorites) ? storedFavorites : migrated);
+if (!storedFavorites) persist('favorites',[...favorites]);
+const overrides=read('craft-seconds',{});
+const overheads=read('craft-overheads',{});
+const prefs={...defaults,...read('preferences',read('preferences',{},'copper-ladle:'))};
+const listFields=[...scopeIds,'profession','basis','crafts','sort','status'];
+for (const el of document.querySelectorAll('[data-icon]')) el.innerHTML=icon(el.dataset.icon);
+for (const id of scopeIds) field(id,Object.entries(scopeLabels[id]),prefs[id]);
+field('profession',[['*','All professions']],'*');
+field('basis',[['recent','Recent sales'],['ask','Current ask']],prefs.basis);
+setChoice('sort',prefs.sort,'profit');
+setChoice('status',prefs.status,'profitable');
+$('crafts').value=Math.min(10000,Math.max(1,Math.floor(Number(prefs.crafts)||1)));
+
+let feedState={catalog:null,markets:[],status:null,loading:true,error:''};
+let recipesById=new Map(), imported=null, beforeImport=null;
+let rows=[],visibleRows=[],shownRows=[],selected=null,page=1,view='explorer',priorStatus=$('status').value;
+let generation=0,pricing=false,cache=new WeakMap(),lastFocusKey='',previousExport='';
+const missingMarkets=new Map();
+const plan=createProductionPlan($('plan-host'),{onChange:()=>{$('plan-count').textContent=fmt.format(plan.count());}});
+const currentScope=()=>Object.fromEntries(scopeIds.map(id=>[id,$(id).value]));
+const prefsNow=()=>Object.fromEntries(listFields.map(id=>[id,$(id).value]));
+function saveSettings() {
+  if (!imported) persist('preferences',{...prefsNow(),status:view==='favorites'?priorStatus:$('status').value});
+}
+const matches=(row,scope)=>scopeIds.every(id=>scope[id]==='*'||row[id]===scope[id]);
+const favoriteId=row=>String(row.recipe_id || ('Cooking:'+row.recipe_spell_id));
+function metric(row) { return imported ? figures(row,$('basis').value).profit : row.profit_copper; }
+function roi(row) {
+  const p=metric(row); return Number.isFinite(p)&&row.crafting_total_copper>0 ? 100*p/row.crafting_total_copper : null;
+}
+function statusOf(row) {
+  const p=metric(row);
+  return !Number.isFinite(p)?'unpriced':p>0?'profitable':p<0?'loss':'break_even';
+}
+function marketStates() {
+  const scope=currentScope();
+  return (feedState.status?.markets || []).flatMap(m=>{
+    const loc=houses.get(Number(m.house_id));
+    if (!loc) return [];
+    const named={...m,ruleset:loc[0],house:loc[1]};
+    return matches(named,scope)?[named]:[];
+  });
+}
+function selectedMarkets() {
+  const scope=currentScope();
+  const actual=feedState.markets.filter(m=>matches(m,scope));
+  const keys=new Set(actual.map(m=>m.region+'|'+m.house_id));
+  for (const meta of marketStates()) {
+    const key=meta.region+'|'+meta.house_id;
+    if (keys.has(key)||meta.revision) continue;
+    if (!missingMarkets.has(key)) missingMarkets.set(key,{region:meta.region,house_id:meta.house_id,ruleset:meta.ruleset,house:meta.house,snapshot_utc:null,items:{}});
+    actual.push(missingMarkets.get(key));
+  }
+  return actual;
+}
+function sameSeries(a,b) { return a.length===b.length && a.every((value,i)=>value===b[i]); }
+function sourceInfo() {
+  const {catalog,status,error,loading}=feedState;
+  const scanning=Boolean(status?.refreshing);
+  $('refresh-prices').disabled=scanning;
+  $('refresh-prices').textContent=scanning?'Checking prices…':'Refresh prices now';
+  const snapshots=imported ? imported.rows : selectedMarkets();
+  const timestamps=[...new Set(snapshots.map(m=>m.snapshot_utc).filter(x=>utc(x)))].sort();
+  const pending=marketStates().filter(m=>m.pending);
+  $('snapshot').textContent=timestamps.length?'Snapshot · '+utc(timestamps[0])+(timestamps.length>1?' – '+utc(timestamps.at(-1)):''):loading?'Loading market snapshot…':'Awaiting matching feeds';
+  $('refresh-mode').textContent=imported?'Imported CSV':'Hourly updates';
+  $('source-current').textContent=imported ? imported.name+' · Cooking report · Build '+imported.build : catalog ? 'Manufacturing catalog · '+fmt.format(catalog.recipes.length)+' recipes · Build '+catalog.build : 'Connecting to the manufacturing catalog.';
+  const allPending=(status?.markets||[]).filter(m=>m.pending).map(m=>[m.region,...(houses.get(Number(m.house_id))||[m.house_id])].join(' '));
+  $('last-check').textContent=[status?.checked_at?'Last local check · '+utc(status.checked_at)+'.':'',allPending.length?'Houses awaiting a matched snapshot · '+allPending.join(', ')+'.':''].filter(Boolean).join(' ');
+  let note='';
+  if (imported) note='Viewing '+imported.name+' for this visit. Batch quantities come from the file.';
+  else if (error) note=error;
+  else if (status && !status.markets.some(m=>m.revision) && scanning) note='Downloading the first auction snapshots. Recipes will fill in as each house arrives.';
+  else if (pending.length) {
+    const limited=selectedMarkets().filter(m=>m.limited_depth).length;
+    const retained=pending.filter(m=>m.snapshot_utc).length-limited;
+    note=(pending.length===1?[pending[0].region,pending[0].ruleset,pending[0].house].join(' ')+' is':pending.length+' selected auction houses are')+' awaiting matching feeds. '+(limited?'Limited auction depth · Only confirmed quantities are priced. ':'')+(retained>0?'Previous matched prices are marked stale. ':'')+'Delayed houses retry automatically.';
+  } else if (status?.checked_at && Date.now()-Date.parse(status.checked_at)>2*3600000) note='Price checks are delayed. Showing the last matched market prices.';
+  $('report-message').textContent=note; $('report-notice').hidden=!note; $('resume-updates').hidden=!imported;
+}
+function setProfession(preferred) {
+  const professions=imported?['Cooking']:[...new Set((feedState.catalog?.recipes||[]).map(r=>r.profession))].sort();
+  field('profession',[['*','All professions'],...professions.map(p=>[p,p])],preferred);
+}
+function setPlanMarket() {
+  if (view!=='plan') return;
+  const scope=currentScope();
+  const market=scopeIds.every(id=>scope[id]!=='*') ? selectedMarkets().find(m=>m.snapshot_utc) : null;
+  plan.setMarket(feedState.catalog,market||null,$('basis').value);
+}
+async function reprice() {
+  const ticket=++generation;
+  setPlanMarket();
+  sourceInfo();
+  if (view==='plan') {pricing=false;return;}
+  const scope=currentScope(), profession=$('profession').value;
+  if (imported) {
+    pricing=false;
+    rows=imported.rows.filter(r=>matches(r,scope)&&[r.profession,'*'].includes(profession)&&(view!=='favorites'||favorites.has(favoriteId(r))));
+    render();return;
+  }
+  const catalog=feedState.catalog,markets=selectedMarkets();
+  if (!catalog || !markets.length) {pricing=feedState.loading;rows=[];render();return;}
+  const recipes=catalog.recipes.filter(r=>(profession==='*'||r.profession===profession)&&(view!=='favorites'||favorites.has(String(r.id))));
+  const crafts=Number($('crafts').value),basis=$('basis').value;
+  const next=[];
+  let lastYield=performance.now();
+  pricing=true;
+  $('results').setAttribute('aria-busy','true');
+  for (const m of markets) {
+    let marketRows=cache.get(m);
+    if (!marketRows) {marketRows=new Map();cache.set(m,marketRows);}
+    for (const r of recipes) {
+      let result=marketRows.get(r.id);
+      if (!result) {
+        result=priceRecipe(r,catalog,m,{crafts,basis,secondsPerCraft:overrides[r.id]??undefined,extraCostPerCraft:overheads[r.id]??0});
+        marketRows.set(r.id,result);
+      }
+      next.push(result);
+      if (next.length%180===0 && performance.now()-lastYield>16) {
+        if (next.length===180 || !rows.length) $('page-range').textContent='Pricing selected recipes…';
+        await new Promise(resolve=>setTimeout(resolve,0));
+        if (ticket!==generation) return;
+        lastYield=performance.now();
+      }
+    }
+  }
+  rows=next;pricing=false;render();
+}
+function updateCatalog(incoming) {
+  const previous=feedState,prevMarkets=selectedMarkets();
+  if (!incoming.error&&previous.error) announce('');
+  feedState=incoming;
+  if (previous.catalog!==incoming.catalog) {
+    recipesById=new Map((incoming.catalog?.recipes||[]).map(r=>[String(r.id),r]));
+    cache=new WeakMap();
+    if (!imported) setProfession(prefs.profession);
+  }
+  if (imported) return;
+  if (previous.catalog!==incoming.catalog || !sameSeries(prevMarkets,selectedMarkets()) || !rows.length) reprice();
+  else {
+    sourceInfo();
+    if (view!=='plan' && selected) {
+      const flags=status=>{
+        const m=status?.markets?.find(m=>m.region===selected.region && m.house_id===selected.house_id);
+        return [m?.pending, m?.limited_depth, m?.reason].join('|');
+      };
+      if (flags(previous.status)!==flags(incoming.status)) detail();
+    }
+  }
+}
+const feed=createMarketFeed({onUpdate:updateCatalog,onError:message=>{if (!imported) announce(message);}});
+function setNav() {
+  for (const [id,target] of [['explorer-nav','explorer'],['watch-nav','favorites'],['plan-nav','plan']]) {
+    const active=view===target;
+    $(id).classList.toggle('active',active);
+    if (active) $(id).setAttribute('aria-current','page'); else $(id).removeAttribute('aria-current');
+  }
+  $('explorer-grid').hidden=view==='plan'; $('plan-host').hidden=view!=='plan';
+  document.querySelector('.stats').hidden=view==='plan';
+  $('profession-label').hidden=view==='plan'; $('batch-label').hidden=view==='plan';
+  $('result-title').textContent=view==='favorites'?'Favorite recipes':'Recipe explorer';
+  $('watch-count').textContent=fmt.format(favorites.size);
+  $('plan-count').textContent=fmt.format(plan.count());
+}
+function navigate(target) {
+  if (target===view) return;
+  if (target==='plan'&&imported) return;
+  if (view==='favorites') $('status').value=priorStatus;
+  if (target==='favorites') {priorStatus=$('status').value;$('status').value='all';}
+  view=target;page=1;selected=null;$('search').value='';setNav();reprice();
+}
+function totals() {
+  const recipeIds=new Set(),profitable=new Set();let best=null;
+  for (const r of rows) {
+    const id=favoriteId(r),p=metric(r);recipeIds.add(id);
+    if (p>0) profitable.add(id);
+    if (Number.isFinite(p)&&(best===null||p>best)) best=p;
+  }
+  $('stat-recipes').textContent=fmt.format(recipeIds.size);$('stat-profit').textContent=fmt.format(profitable.size);$('stat-best').innerHTML=coins(best);
+}
+function sortRows(items) {
+  const by=$('sort').value;
+  const getters={profit:metric,roi,cost:r=>r.crafting_total_copper,hour:r=>r.profit_per_hour_copper,volume:r=>r.inferred_units_sold_24h};
+  const get=getters[by];
+  return items.sort((a,b)=>{
+    if (get) {
+      const x=get(a),y=get(b);
+      if (Number.isFinite(x)!==Number.isFinite(y)) return Number.isFinite(x)?-1:1;
+      if (Number.isFinite(x)&&x!==y) return by==='cost'?x-y:y-x;
+    }
+    return a.recipe.localeCompare(b.recipe)||String(a.key).localeCompare(String(b.key));
+  });
+}
+function toggleFavorite(row) {
+  const id=favoriteId(row),on=favorites.has(id);
+  if (on) favorites.delete(id); else favorites.add(id);
+  persist('favorites',[...favorites]);$('watch-count').textContent=fmt.format(favorites.size);
+  if (view==='favorites'&&on) {if ($('recipe-dialog').open) $('recipe-dialog').close();reprice();} else render();
+}
+function stale(row) {
+  return !imported&&row.snapshot_utc&&!limitedDepth(row)&&marketStates().some(m=>m.pending&&m.region===row.region&&Number(m.house_id)===Number(row.house_id));
+}
+function limitedDepth(row) {
+  return !imported&&feedState.markets.some(m=>m.limited_depth&&m.house_id===row.house_id&&m.region===row.region);
+}
+function detail() {
+  const recipe=selected&&recipesById.get(favoriteId(selected));
+  const settings={saved:selected&&favorites.has(favoriteId(selected)),basis:$('basis').value,catalog:feedState.catalog,recipe,
+    stale:selected&&stale(selected),limitedDepth:selected&&limitedDepth(selected),timingOverride:overrides[recipe?.id],onToggle:toggleFavorite,
+    onOverhead:imported||!recipe?null:copper=>{
+      if (copper>0) overheads[recipe.id]=copper;else delete overheads[recipe.id];
+      persist('craft-overheads',overheads);cache=new WeakMap();reprice();
+    },
+    onTime:imported||!recipe?null:seconds=>{
+      if (seconds===null) delete overrides[recipe.id]; else overrides[recipe.id]=seconds;
+      persist('craft-seconds',overrides);
+      cache=new WeakMap();
+      reprice();
+    },
+    onAdd:imported||!recipe?null:()=>{
+      const row=selected;plan.add(recipe.id,row.crafts);
+      if ($('recipe-dialog').open) $('recipe-dialog').close();
+      for (const id of scopeIds) $(id).value=row[id];
+      saveSettings();feed.setScope(currentScope());navigate('plan');$('plan-nav').focus({preventScroll:true});
+    }
+  };
+  renderDetail($('detail-host'),selected,settings);
+  if ($('recipe-dialog').open) renderDetail($('mobile-detail'),selected,settings);
+}
+function pick(row) {
+  selected=row;
+  for (const tr of $('recipe-rows').rows) {
+    const active=tr.dataset.key===String(row.key);tr.classList.toggle('selected',active);
+    const link=tr.querySelector('.recipe-link');
+    if (active) link.setAttribute('aria-current','true');else link.removeAttribute('aria-current');
+  }
+  if (smallerScreen.matches&&!$('recipe-dialog').open) {lastFocusKey=String(row.key);$('recipe-dialog').showModal();}
+  detail();
+}
+function rowHTML(row) {
+  const status=statusOf(row),active=selected?.key===row.key,on=favorites.has(favoriteId(row));
+  const market=[row.region,row.ruleset,row.house].join(' · ');
+  const parts=[row.profession];
+  if (scopeIds.some(id=>$(id).value==='*')) parts.push(market);
+  if (limitedDepth(row)) parts.push('Limited depth'); else if (stale(row)) parts.push('Stale');
+  const ratio=roi(row);
+  const metricValue=$('sort').value==='hour'?coins(row.profit_per_hour_copper):$('sort').value==='volume'?(row.inferred_units_sold_24h==null?'—':fmt.format(row.inferred_units_sold_24h)):ratio===null?'—':ratioFormat.format(ratio)+'%';
+  const action=on?'Remove from favorites':'Add to favorites';
+  const compactMetric=$('sort').value==='hour'?'<small class="metric-mobile">'+metricValue+' / h</small>':$('sort').value==='volume'?'<small class="metric-mobile">'+metricValue+' sold / 24h</small>':'';
+  return '<tr data-key="'+esc(row.key)+'"'+(active?' class="selected"':'')+'><td><button class="recipe-link recipe-cell" '+(active?'aria-current="true" ':'')+'aria-label="'+esc('Inspect '+row.recipe+', '+market)+'">'+picture(row.output_item_id,feedState.catalog,'recipe-icon',row.profession)+'<span class="recipe-label"><strong>'+esc(row.recipe)+'</strong><small>'+esc(parts.join(' · '))+'</small></span></button></td>'+
+    '<td class="numeric cost-col">'+coins(row.crafting_total_copper)+'</td><td class="numeric net '+(status==='profitable'?'gain':status==='loss'?'loss':'')+'">'+coins(metric(row),true)+compactMetric+'</td><td class="numeric roi-col muted">'+metricValue+'</td>'+
+    '<td class="save-col"><button class="save '+(on?'on':'')+'" aria-pressed="'+on+'" aria-label="'+esc(action+' · '+row.recipe)+'" title="'+action+'">'+icon('star')+'</button></td></tr>';
+}
+function pageControls(n) {
+  if (!n) return '';
+  const shown=[...new Set([1,page-1,page,page+1,n])].filter(p=>p>0&&p<=n).sort((a,b)=>a-b);
+  return shown.map((p,i)=>(i>0&&p-shown[i-1]>1?'<span class="pagination-gap">…</span>':'')+'<button class="page-button" aria-label="Page '+p+'" '+(page===p?'aria-current="page"':'')+' data-page="'+p+'">'+p+'</button>').join('');
+}
+function render() {
+  totals();setNav();
+  $('results').setAttribute('aria-busy',String(pricing));
+  const query=$('search').value.trim().toLowerCase(),status=$('status').value;
+  visibleRows=sortRows(rows.filter(r=>(status==='all'||statusOf(r)===status)&&(!query||[r.recipe,r.output_item,r.ingredient_purchases,r.profession].some(v=>typeof v==='string'&&v.toLowerCase().includes(query)))));
+  const count=visibleRows.length,numPages=Math.ceil(count/pageSize);
+  page=Math.min(page,Math.max(1,numPages));
+  shownRows=visibleRows.slice((page-1)*pageSize,page*pageSize);
+  selected=shownRows.find(r=>r.key===selected?.key)||shownRows[0]||null;
+  $('metric-heading').textContent=$('sort').value==='hour'?'Gold/hour':$('sort').value==='volume'?'24h sales':'ROI';
+  $('recipe-rows').innerHTML=shownRows.map(rowHTML).join('');
+  $('result-total').textContent=fmt.format(count);
+  $('page-range').textContent=count?fmt.format((page-1)*pageSize+1)+'–'+fmt.format(Math.min(count,page*pageSize))+' of '+fmt.format(count):'0 results';
+  $('pagination').innerHTML=pageControls(numPages);
+  const noSaved=view==='favorites'&&!favorites.size;
+  $('empty').hidden=count>0;
+  if (!count) {
+    const loading=pricing||(!imported&&feedState.loading&&!rows.length);
+    $('empty-title').textContent=loading?'Loading market data…':noSaved?'Your favorites are empty':'No matching recipes';
+    $('empty-text').textContent=loading?'Checking prices for the selected auction house.':noSaved?'Use the star beside a recipe to follow it across auction houses.':'Try another profession, market, search term or profit status.';
+    $('empty-action').hidden=loading;$('empty-action').textContent=noSaved?'Explore recipes':'Clear recipe filters';
+  }
+  if (!selected&&$('recipe-dialog').open) $('recipe-dialog').close();
+  detail();
+}
+for (const id of listFields) $(id).addEventListener('change',()=>{
+  if (id==='crafts') $('crafts').value=Math.min(10000,Math.max(1,Math.floor(Number($('crafts').value)||1)));
+  if (['crafts','basis'].includes(id)) cache=new WeakMap();
+  page=1;selected=null;saveSettings();announce('');
+  if (scopeIds.includes(id)&&!imported) {rows=[];feed.setScope(currentScope());}
+  if (['sort','status'].includes(id)) render();else reprice();
+});
+$('search').addEventListener('input',()=>{page=1;render();});
+$('recipe-rows').addEventListener('click',e=>{
+  const tr=e.target.closest('tr[data-key]');
+  const row=tr&&shownRows.find(r=>String(r.key)===tr.dataset.key);
+  if (!row) return;
+  if (e.target.closest('.save')) {
+    toggleFavorite(row);
+    const newTr=[...$('recipe-rows').rows].find(r=>r.dataset.key===tr.dataset.key);
+    (newTr?.querySelector('.save')||$('watch-nav')).focus({preventScroll:true});
+  } else pick(row);
+});
+$('pagination').addEventListener('click',e=>{
+  const btn=e.target.closest('[data-page]');
+  if (btn) {page=Number(btn.dataset.page);render();$('pagination').querySelector('[aria-current]')?.focus({preventScroll:true});}
+});
+$('empty-action').onclick=()=>{
+  if (view==='favorites'&&!favorites.size) navigate('explorer');
+  else {$('profession').value='*';$('status').value='all';$('search').value='';page=1;saveSettings();reprice();}
+};
+$('explorer-nav').onclick=()=>navigate('explorer');
+$('watch-nav').onclick=()=>navigate('favorites');
+$('plan-nav').onclick=()=>navigate('plan');
+document.querySelector('.brand').onclick=e=>{e.preventDefault();navigate('explorer');window.scrollTo({top:0});};
+function enableCSVMode(on) {
+  $('crafts').disabled=on;$('plan-nav').disabled=on;
+  $('sort').querySelector('[value=hour]').disabled=on;
+  $('crafts').title=on?'Batch size was set when this file was generated.':'';
+}
+$('import').onclick=()=>$('upload').click();
+$('upload').onchange=async()=>{
+  const file=$('upload').files[0];
+  if (!file) return;
+  try {
+    const text=await file.text();
+    const header=text.split(/\r?\n/,1)[0].replaceAll('"','').split(',').map(s=>s.trim());
+    if (header.includes('recipe_id') && header.includes('profession')) throw new Error('Choose a cooking scanner CSV. Manufacturing results can be opened in a spreadsheet.');
+    const report=parseReport(text);
+    if (!imported) beforeImport=prefsNow();
+    imported={...report,name:file.name,rows:report.rows.map(r=>({...r,profession:'Cooking',recipe_id:'Cooking:'+r.recipe_spell_id}))};
+    view='explorer';setProfession('Cooking');
+    for (const id of scopeIds) {
+      const values=new Set(report.rows.map(r=>r[id]));
+      field(id,Object.entries(scopeLabels[id]).filter(([value])=>value==='*'||values.has(value)),values.has($(id).value)?$(id).value:[...values][0]);
+    }
+    const bases=report.rows.some(r=>r.sell_at==='recent')?[['recent','Recent sales'],['ask','Current ask']]:[['ask','Current ask']];
+    field('basis',bases,$('basis').value);enableCSVMode(true);
+    $('crafts').value=report.rows.every(r=>r.crafts===report.rows[0].crafts)?report.rows[0].crafts:'';
+    if ($('sort').value==='hour') $('sort').value='profit';
+    page=1;selected=null;$('search').value='';$('method-dialog').close();announce('');reprice();
+  } catch(e) {$('method-dialog').close();announce('Could not open this cooking report. '+e.message);}
+  $('upload').value='';
+};
+$('resume-updates').onclick=()=>{
+  imported=null;const previous=beforeImport||prefs;enableCSVMode(false);
+  for (const id of scopeIds) field(id,Object.entries(scopeLabels[id]),previous[id]);
+  setProfession(previous.profession);field('basis',[['recent','Recent sales'],['ask','Current ask']],previous.basis);
+  for (const id of ['crafts','status','sort']) $(id).value=previous[id];
+  page=1;selected=null;$('search').value='';cache=new WeakMap();rows=[];
+  feed.setScope(currentScope());feed.refresh();reprice();announce('');
+};
+$('download-report').onclick=e=>{
+  if (!visibleRows.length||view==='plan'||pricing) {e.preventDefault();return;}
+  const fields=Object.keys(visibleRows[0]).filter(k=>k!=='key'&&(visibleRows[0][k]===null||typeof visibleRows[0][k]!=='object'));
+  const cell=value=>'"'+String(value??'').replaceAll('"','""')+'"';
+  const exportRow=row=>{
+    if (!imported||row.sell_at===$('basis').value) return row;
+    const {unit,gross,fee,profit}=figures(row,$('basis').value);
+    return {...row,sell_at:$('basis').value,sell_unit_copper:unit,gross_sale_copper:gross,ah_fee_copper:fee,net_proceeds_copper:Number.isFinite(gross)&&Number.isFinite(fee)?gross-fee:null,
+      profit_copper:profit,profit_gold:Number.isFinite(profit)?profit/10000:null,roi_pct:roi(row),status:statusOf(row)};
+  };
+  const lines=[fields.join(','),...visibleRows.map(source=>{const row=exportRow(source);return fields.map(k=>cell(row[k])).join(',');})];
+  if (previousExport) URL.revokeObjectURL(previousExport);
+  previousExport=URL.createObjectURL(new Blob([lines.join('\r\n')+'\r\n'],{type:'text/csv;charset=utf-8'}));
+  $('download-report').href=previousExport;
+};
+$('refresh-prices').onclick=async()=>{
+  const button=$('refresh-prices'), feedback=$('refresh-feedback');
+  button.disabled=true;feedback.textContent='';
+  try {
+    const response=await fetch('/api/v2/refresh',{method:'POST'});
+    if (!response.ok) throw new Error();
+    feedback.textContent='Price check requested.';
+    await feed.refresh();
+  } catch {
+    feedback.textContent='Could not start the price check. Try again.';
+    button.disabled=false;
+  }
+};
+for (const id of ['method','updates','basis-help']) $(id).onclick=()=>{
+  const canExport=view!=='plan'&&!pricing&&visibleRows.length>0;
+  $('download-report').hidden=!canExport;
+  $('method-dialog').showModal();
+};
+$('close-method').onclick=()=>$('method-dialog').close();
+$('close-detail').onclick=()=>$('recipe-dialog').close();
+$('recipe-dialog').setAttribute('aria-label','Recipe details');
+$('recipe-dialog').onclose=()=>{
+  if (view==='plan') {$('plan-nav').focus({preventScroll:true});return;}
+  const tr=[...$('recipe-rows').rows].find(r=>r.dataset.key===lastFocusKey);
+  (tr?.querySelector('.recipe-link')||$('search')).focus({preventScroll:true});
+};
+smallerScreen.addEventListener('change',()=>{if (!smallerScreen.matches&&$('recipe-dialog').open) $('recipe-dialog').close();});
+for (const dialog of document.querySelectorAll('dialog')) dialog.onclick=e=>{if(e.target===dialog)dialog.close();};
+document.addEventListener('error',e=>{
+  const img=e.target;
+  if (img instanceof HTMLImageElement && img.matches('.recipe-icon img,.rd-pic img')) img.remove();
+},true);
+setNav();render();feed.setScope(currentScope());feed.start();

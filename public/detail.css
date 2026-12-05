@@ -1,0 +1,96 @@
+.rd-panel {
+  --rd-ink: #e8eee8;
+  --rd-muted: #a4b2aa;
+  --rd-line: #34413b;
+  --rd-gold: #dcba7d;
+  color: var(--rd-ink);
+  background: #19221f;
+  border: 1px solid var(--rd-line);
+  border-radius: 12px;
+  padding: 18px 20px 10px;
+  font-family: var(--sans, system-ui, sans-serif);
+  min-width: 0;
+  box-sizing: border-box;
+}
+.rd-panel *, .rd-panel *::before, .rd-panel *::after { box-sizing: border-box; }
+.rd-heading, .rd-profit-line { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.rd-eyebrow {
+  display: inline-flex; align-items: center; gap: .5rem; font-size: .79rem;
+  font-weight: 650; color: var(--rd-gold); text-transform: uppercase; letter-spacing: .095em;
+}
+.rd-panel svg { display: inline-block; width: 18px; height: 18px; flex: none; }
+.rd-bookmark {
+  color: #b6c0b9; border: 1px solid var(--rd-line); background: transparent; padding: 0;
+  border-radius: 7px; width: 32px; height: 32px; display: grid; place-items: center; cursor: pointer;
+}
+.rd-bookmark svg { width: 15px; height: 15px; }
+.rd-bookmark:hover, .rd-bookmark[aria-pressed=true] { color: #efd096; background: #303026; border-color: #756345; }
+.rd-bookmark[aria-pressed=true] svg { fill: currentColor; }
+.rd-panel :is(button, summary):focus-visible { outline: 2px solid #e8be77; outline-offset: 3px; }
+.rd-identity { display: flex; gap: .8rem; align-items: center; padding: 18px 0; }
+.rd-identity > div { min-width: 0; }
+.rd-pic {
+  display: grid; place-items: center; width: 46px; height: 46px; flex: 0 0 auto; overflow: hidden;
+  border: 1px solid #736849; border-radius: 8px; color: var(--rd-gold); background: #29312a;
+}
+.rd-pic img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.rd-identity h3 {
+  margin: 0; font-family: var(--display, var(--sans, sans-serif)); font-weight: 630;
+  font-size: 1.19rem; line-height: 1.15; letter-spacing: -.025em; color: #f0eee3; overflow-wrap: anywhere;
+}
+.rd-identity p, .rd-output { margin: .28rem 0 0; line-height: 1.35; color: var(--rd-muted); font-size: .855rem; }
+.rd-output { margin: -.25rem 0 .85rem; }
+.rd-profit {
+  background: #20342c; border: 1px solid #3c5749; color: #93dfb4;
+  border-radius: 8px; padding: 13px 15px 12px;
+}
+.rd-profit.rd-loss { background: #322725; border-color: #604641; color: #f1a697; }
+.rd-profit.rd-neutral { background: #272d28; border-color: #484f45; color: #d3d5c7; }
+.rd-profit-line { color: #d8e2d9; font-size: .85rem; line-height: 1.3; font-weight: 550; }
+.rd-roi { font-size: .75rem; color: #a8cfb5; font-variant-numeric: tabular-nums; }
+.rd-loss .rd-roi { color: #d9b2a9; }
+.rd-profit strong { display: block; margin: .25rem 0; font-family: var(--display, var(--sans, sans-serif)); font-size: clamp(1.5rem, 2vw, 2rem); font-weight: 580; line-height: 1.13; letter-spacing: -.035em; }
+.rd-batch { font-size: .78rem; color: #b3c4b8; }
+.rd-money { font-variant-numeric: tabular-nums; white-space: normal; }
+.rd-denom { white-space: nowrap; }
+.rd-money small { font-size: .79em; font-weight: inherit; opacity: .8; margin-left: .06em; }
+.rd-section { padding: 18px 0 11px; }
+.rd-section + .rd-section, .rd-market { border-top: 1px solid var(--rd-line); }
+.rd-section h4 {
+  margin: 0 0 .58rem; font-size: .9rem; letter-spacing: .008em;
+  font-family: var(--sans, sans-serif); font-weight: 650; color: #dfe5dd; line-height: 1.3;
+}
+.rd-lines { margin: 0; }
+.rd-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .6rem; align-items: baseline; padding: .33rem 0; line-height: 1.25; }
+.rd-line dt { font-size: .89rem; color: #b5c1b8; }
+.rd-line dt > small { display: block; font-size: .75rem; margin-top: .13rem; color: #99aba0; }
+.rd-line dd, .rd-ingredient-total { margin: 0; font-size: .91rem; font-family: var(--mono, monospace); font-variant-numeric: tabular-nums; text-align: right; }
+.rd-fraction, .rd-missing { color: #9dad9f; }
+.rd-notes { margin: .8rem 0 .35rem; padding-left: 1.1rem; color: #e0c696; font-size: .84rem; line-height: 1.4; overflow-wrap: anywhere; }
+.rd-notes li + li { margin-top: .2rem; }
+.rd-ingredients { list-style: none; margin: 0; padding: 0; }
+.rd-ingredient { display: grid; align-items: center; grid-template-columns: auto minmax(0, 1fr) auto; gap: .6rem; min-height: 40px; padding: .25rem 0; }
+.rd-ingredient .rd-pic { width: 29px; height: 29px; border-radius: 5px; border-color: #57604c; }
+.rd-ingredient-name { font-size: .895rem; line-height: 1.2; color: #e0e5db; }
+.rd-lot, .rd-footnote, .rd-raw, .rd-empty { color: var(--rd-muted); font-size: .8rem; line-height: 1.4; overflow-wrap: anywhere; }
+.rd-footnote, .rd-empty { margin: .5rem 0; }
+.rd-raw { display: block; }
+.rd-market { padding: .3rem 0 0; }
+.rd-market summary { display: flex; align-items: center; gap: .48rem; padding: .66rem 0; cursor: pointer; list-style: none; color: #bdc9bf; font-size: .86rem; font-weight: 580; }
+.rd-market summary::-webkit-details-marker { display:none; }
+.rd-market summary svg { width: 15px; height: 15px; }
+.rd-market summary::after { content: ''; width: 6px; height: 6px; margin: 0 .3rem 2px auto; transform: rotate(45deg); border: solid currentColor; border-width: 0 1px 1px 0; }
+.rd-market[open] summary::after { transform: rotate(225deg); margin-bottom: -2px; }
+.rd-market .rd-lines { padding-bottom: .5rem; }
+.rd-market dd { font-family: var(--sans, sans-serif); }
+@media (max-width: 500px) { .rd-panel { padding: 16px 16px 8px; } .rd-profit strong { font-size: 1.75rem; } .rd-bookmark { min-width: 40px; min-height: 40px; } }
+
+.rd-add { width:100%; display:flex; align-items:center; justify-content:center; gap:7px; padding:9px 13px; margin:9px 0 0; color:#e7d2a8; background:#312f23; border:1px solid #61553e; border-radius:6px; font-size:.91rem; font-weight:600; }
+.rd-add:hover { background:#403b29; border-color:#a88b53; }
+.rd-add svg { width:15px;height:15px; }
+.rd-time { display:grid;grid-template-columns:1fr 95px;align-items:center;gap:10px;font-size:.88rem;color:#c0cabf; }
+.rd-timing .rd-footnote { margin:7px 0 12px; }
+.rd-data-note { margin:0 0 9px;color:#dfc795;font-size:.8rem; }
+.rd-overhead { padding-top:7px; }
+.rd-copper { display:flex;align-items:center;gap:5px;color:#d4a47f; }
+.rd-time input { font:400 .9rem var(--sans); }

@@ -1,0 +1,3 @@
+.guide{max-width:49rem;margin:0 auto;padding:2.5rem clamp(1.3rem,5vw,4rem) 4rem;font:1.1rem/1.6 Barlow,sans-serif}
+.guide nav,.guide a{color:#e8c486}.guide nav{margin-bottom:2rem}.guide h1,.guide h2{color:#f3ecd9;font-family:"Bricolage Grotesque",sans-serif;line-height:1.2}
+.guide h1{font-size:clamp(2rem,4vw,3rem)}.guide h2{font-size:1.45rem;margin:2.4rem 0 .75rem}.guide p{color:#c4cfc5;margin:1rem 0}.guide strong{color:#edf1e9}.guide code{font-size:.87em;overflow-wrap:anywhere}
