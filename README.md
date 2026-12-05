@@ -10,7 +10,7 @@ The current alpha bundles the desktop app and WoW addon in one download. Install
 
 1. **Download and open the app.** Choose your computer on the download page. On macOS 13 or later, unzip the download, move **Goblinworks.app** to **Applications**, and open it. On Windows x64, choose **Extract All**, move the entire **Goblinworks** folder to a permanent location, and open **Goblinworks.exe**. If you’re unsure which Mac download to pick, **Apple menu → About This Mac** shows your chip or Intel processor.
 2. **Connect your game.** In the desktop app, open **WoW addon** and choose your **Region**, **Auction house**, and **Sale estimate**. Click **Install and connect…** and select your game’s `_forever_` folder or its `Interface/AddOns` folder. Goblinworks installs the bundled addon and writes prices for that market.
-3. **Open a recipe.** Restart WoW after the first installation. At character selection, enable **Goblinworks** in **AddOns**. Enter the world and select a recipe in the profession window to see **Goblinworks profit per craft**. After later desktop price updates, type `/reload` in game to read the new figures.
+3. **Open a recipe.** Restart WoW after the first installation. At character selection, enable **Goblinworks** in **AddOns**. Enter the world and select a recipe in the profession window to see **Goblinworks estimated profit per craft**. After later desktop price updates, type `/reload` in game to read the new figures.
 
 The download includes the app, its runtime, and the addon for WoW Forever 1.60.1 (interface 16001). Prices come directly from public auction feeds. You can use the app without an AI account, API key, or CSV upload. [First-run tutorial](docs/TUTORIAL.md) · [Data sources and credits](docs/THIRD_PARTY.md)
 
@@ -23,6 +23,10 @@ The macOS build uses ad-hoc signing and lacks Apple notarization. The Windows bu
 - Favorite a recipe once and compare it across markets. Combine recipes in a production plan, choose to buy or craft components, enter owned stock, and copy one shopping list.
 - Price a batch across multiple auction lots. The planner automatically checks deeper commodity listings and shows which quantities have confirmed prices when a quote is incomplete.
 - Browse saved market snapshots offline. A timestamp and a reason identify delayed or incomplete data. Favorites and plans are local to the desktop profile.
+
+## Factory development
+
+The foundation audit covers purchasing depth, internally consumed outputs, and the difference between inferred sales and a confirmed ingredient quote. The catalog records requirement evidence from the client build and leaves unresolved fields unknown. [Factory roadmap](docs/FACTORY_ROADMAP.md) · [Architecture and decisions](docs/FACTORY_ARCHITECTURE.md) · [Acceptance checks](docs/FACTORY_ACCEPTANCE.md) · [Changelog](CHANGELOG.md)
 
 ## Your in-game market
 

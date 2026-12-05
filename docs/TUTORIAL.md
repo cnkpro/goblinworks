@@ -18,7 +18,7 @@ Click **Install and connect…**. Select the game folder named `_forever_` or it
 
 ## 3. Check a recipe in WoW
 
-Restart WoW after the first installation. Enable **Goblinworks** in the character selection screen’s **AddOns** list and enter the world. Open a profession and select a recipe. Its description now includes **Goblinworks profit per craft**, the market, and the snapshot time. You can also hover a supported recipe scroll or pattern. An unpriced entry explains which piece of information is missing.
+Restart WoW after the first installation. Enable **Goblinworks** in the character selection screen’s **AddOns** list and enter the world. Open a profession and select a recipe. Its description now includes **Goblinworks estimated profit per craft**, the market, and the snapshot time. You can also hover a supported recipe scroll or pattern. An unpriced entry explains which piece of information is missing.
 
 The addon uses the prices loaded when WoW starts or reloads its interface. As the desktop app receives new prices, type `/reload` in chat to bring them into the game. Use `/goblinworks` to check which market and snapshot WoW loaded. If you change your tooltip market, choose **WoW addon → Save market** on the desktop, then `/reload` in WoW.
 
@@ -30,9 +30,9 @@ The first check starts automatically and houses appear as their downloads finish
 
 ## Compare recipes you can sell
 
-Pick your **Profession**. Start with **Crafts per batch** set to 1, **Sale estimate** set to **Recent sales**, and the **Profitable** filter. Search for a recipe or a material you already have. Open a row to inspect the specific ingredient lots and output price.
+Pick your **Profession**. Start with **Crafts per batch** set to 1, **Sale estimate** set to **Inferred sales (24h)**, and the **Profitable** filter. Search for a recipe or a material you already have. Open a row to inspect the specific ingredient lots and output price.
 
-**Recent sales** caps the selling price at the lower of the current ask and the inferred 24-hour mean. The observed sales volume must cover your batch. **Current ask** shows what your output would be worth at the lowest listing. A posted price is an estimate, and a sale can take time.
+**Inferred sales (24h)** caps the selling price at the lower of the current ask and the inferred 24-hour mean. The provider infers volume from changes between hourly listings. That volume must cover your batch. **Current ask** shows what your output would be worth at the lowest listing. A posted price is an estimate, and a sale can take time.
 
 Try increasing **Crafts per batch** from 1 to 5. More expensive ingredient lots may lower the margin. A result can become **Unpriced** if the visible lots or recent sales cannot support five crafts. Switch the status filter to **All statuses** to find that recipe again and read the reason in its details.
 
@@ -60,7 +60,7 @@ In **Material shopping list**, enter the quantity you already own under **Owned*
 
 Leave Goblinworks running or minimized. For background updates, select **Market → Keep updating when window closes**. Use **Show Goblinworks** in the menu bar or system tray to reopen it. **Quit Goblinworks** ends background updates. To start it when you sign in, enable **Market → Open at login** after moving the app to its permanent location.
 
-When the feeds disagree, Goblinworks checks the delayed houses about every five minutes. **Stale snapshot** identifies a retained matched book. **Limited auction depth** identifies a preview from one source that can verify only some purchase quantities. Offline, the last saved prices remain usable. After reconnecting, use **Data updates → Refresh prices now** if you want an immediate check.
+When the feeds disagree, Goblinworks checks the delayed houses about every five minutes. **Previous matched book** identifies retained prices. **Stale snapshot** means the snapshot is over two hours old. **Limited auction depth** identifies a preview from one source that can verify only some purchase quantities. Offline, the last saved prices remain usable. After reconnecting, use **Data updates → Refresh prices now** if you want an immediate check.
 
 ## Manage the addon connection
 

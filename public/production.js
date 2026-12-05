@@ -60,13 +60,42 @@ function bindingNote(binding) {
   return '';
 }
 
-function afterFee(unit, units, cut) {
-  if (!positive(unit) || !positive(units) || cut === null) return null;
+export function afterFee(unit, units, cut) {
+  if (!positive(unit) || !positive(units) || !nonnegative(cut) || cut > 100) return null;
   const gross = unit * units;
   if (!Number.isSafeInteger(gross)) return null;
   // Split the division to keep the fee calculation exact even for large safe integers.
   const fee = Math.trunc(gross / 100) * cut + Math.trunc((gross % 100) * cut / 100);
   return {gross, fee, net: gross - fee};
+}
+
+/** Estimate one external auction posting. Disappearing listings provide inferred demand. */
+export function saleQuote(itemId, units, catalog, market, basis = 'recent') {
+  const item = market?.items?.[itemId], output = catalog.items[itemId];
+  const house = houseInfo.get(market?.house_id)?.[1];
+  const cut = house ? (house === 'Blackwater' ? 15 : 5) : null;
+  const ask = positive(item?.lowest) && positive(item?.listed) ? item.lowest : null;
+  const volumeValid = nonnegative(item?.sold) && nonnegative(item?.value) &&
+    (item.sold === 0 ? item.value === 0 : item.value >= item.sold);
+  const inferredSold = volumeValid ? item.sold : null;
+  const inferredMean = inferredSold > 0 ? Math.floor(item.value / inferredSold) : null;
+  const result = {unit:null,gross:null,fee:null,net:null,reason:'',ask,cut,inferredSold,inferredMean};
+  if (!positive(units)) result.reason = 'External sale quantity unavailable';
+  else if (!output) result.reason = 'Output item information unavailable';
+  else if (bindingNote(output.binding)) result.reason = bindingNote(output.binding);
+  else if (!market?.snapshot_utc) result.reason = 'Market snapshot unavailable';
+  else if (cut === null) result.reason = 'Unknown auction house fee';
+  else if (ask === null) result.reason = output.name + ': no output listing';
+  else if (basis === 'recent' && inferredMean === null) result.reason = 'No usable inferred sales in 24h';
+  else if (basis === 'recent' && inferredSold < units) result.reason = `24h inferred sales ${inferredSold} below planned output ${units}`;
+  else if (basis !== 'ask' && basis !== 'recent') result.reason = 'Unknown sale price basis';
+  else {
+    const unit = basis === 'ask' ? ask : Math.min(ask, inferredMean);
+    const amounts = afterFee(unit, units, cut);
+    if (amounts) Object.assign(result, amounts, {unit});
+    else result.reason = 'Sale amount exceeds supported range';
+  }
+  return result;
 }
 
 /** Calculate one recipe using asking prices or asking prices capped by 24-hour inferred sales. */
@@ -145,35 +174,21 @@ export function priceRecipe(recipe, catalog, market, {
     return row;
   }
 
-  const item = market.items[recipe.output_id];
-  if (item && positive(item.lowest) && positive(item.listed)) {
-    row.output_listed_units = item.listed;
-    row.lowest_output_ask_copper = item.lowest;
-  } else notes.push(`${output.name}: no output listing`);
-
-  const ask = afterFee(row.lowest_output_ask_copper, units, cut);
+  const sale = saleQuote(recipe.output_id,units,catalog,market,basis);
+  row.lowest_output_ask_copper = sale.ask;
+  row.output_listed_units = sale.ask !== null ? market.items[recipe.output_id].listed : null;
+  row.inferred_units_sold_24h = sale.inferredSold;
+  row.inferred_mean_sale_copper = sale.inferredMean;
+  const ask = afterFee(sale.ask, units, cut);
   if (ask && row.crafting_total_copper !== null) row.profit_at_ask_copper = ask.net - row.crafting_total_copper;
-  if (item && nonnegative(item.sold) && nonnegative(item.value) &&
-      (item.sold === 0 ? item.value === 0 : item.value >= item.sold)) {
-    row.inferred_units_sold_24h = item.sold;
-    if (item.sold > 0) row.inferred_mean_sale_copper = Math.floor(item.value / item.sold);
-  }
-  let unitPrice = null;
-  if (basis === 'ask') {
-    unitPrice = row.lowest_output_ask_copper;
-  } else if (basis === 'recent') {
-    if (row.inferred_mean_sale_copper === null) notes.push('No usable inferred sales in 24h');
-    else if (row.inferred_units_sold_24h < units) notes.push(`24h inferred sales ${row.inferred_units_sold_24h} below planned output ${units}`);
-    else if (row.lowest_output_ask_copper !== null) unitPrice = Math.min(row.lowest_output_ask_copper, row.inferred_mean_sale_copper);
-  } else notes.push('Unknown sale price basis');
-  const revenue = afterFee(unitPrice, units, cut);
-  if (revenue) {
-    row.sell_unit_copper = unitPrice;
-    row.gross_sale_copper = revenue.gross;
-    row.ah_fee_copper = revenue.fee;
-    row.net_proceeds_copper = revenue.net;
+  if (sale.reason) notes.push(sale.reason);
+  if (sale.net !== null) {
+    row.sell_unit_copper = sale.unit;
+    row.gross_sale_copper = sale.gross;
+    row.ah_fee_copper = sale.fee;
+    row.net_proceeds_copper = sale.net;
     if (row.crafting_total_copper !== null) {
-      const profit = revenue.net - row.crafting_total_copper;
+      const profit = sale.net - row.crafting_total_copper;
       row.status = profit > 0 ? 'profitable' : profit < 0 ? 'loss' : 'break_even';
       row.profit_copper = profit;
       row.profit_gold = profit / 10000;

@@ -1,4 +1,4 @@
-import {priceRecipe,ingredientQuote} from './production.js';
+import {priceRecipe,ingredientQuote,saleQuote} from './production.js';
 import {createPlanDepth} from './plan-depth.js';
 
 const storageKey='goblinworks:production-plan:v1';
@@ -54,6 +54,26 @@ function readPlan() {
   } catch {return {lines:{},stock:{},methods:{}};}
 }
 
+// A cycle needs starting stock and craft ordering; aggregate flow by itself cannot prove feasibility.
+function hasCircularInput(recipes) {
+  const inputs = new Map(), pending = new Set(), finished = new Set();
+  for (const recipe of recipes) {
+    if (!recipe?.output_id) continue;
+    if (!inputs.has(recipe.output_id)) inputs.set(recipe.output_id, new Set());
+    for (const material of recipe.materials || []) inputs.get(recipe.output_id).add(material.item);
+  }
+  function visit(id) {
+    if (pending.has(id)) return true;
+    if (finished.has(id) || !inputs.has(id)) return false;
+    pending.add(id);
+    for (const input of inputs.get(id)) if (visit(input)) return true;
+    pending.delete(id);
+    finished.add(id);
+    return false;
+  }
+  return [...inputs.keys()].some(visit);
+}
+
 /** Price shared buy lots once for the whole plan, including one optional tier of subcrafts. */
 export function calculatePlan(state,catalog,market,basis,lookup=optionsFor(catalog)) {
   const marketKey=market.region+':'+market.house_id;
@@ -61,6 +81,7 @@ export function calculatePlan(state,catalog,market,basis,lookup=optionsFor(catal
   const direct=new Map(), leaves=new Map(), crafted=new Map(), outputTotals=new Map();
   const overheadFor=id=>safeQty(state.overheads?.[id],Number.MAX_SAFE_INTEGER);
   let overhead=0;
+  const available=new Map(), internal=new Map();
   const lines=Object.entries(state.lines).filter(([,n])=>count(n,maxCrafts)&&n>0).map(([id,crafts])=>{
     const recipe=lookup.byId.get(id);
     if(!recipe)return {id,crafts,recipe:null,row:null};
@@ -68,11 +89,22 @@ export function calculatePlan(state,catalog,market,basis,lookup=optionsFor(catal
     overhead+=extraCostPerCraft*crafts;
     const row=priceRecipe(recipe,catalog,market,{crafts,basis,extraCostPerCraft});
     for(const m of recipe.materials||[]) if(validMaterial(m))addQty(direct,m.item,m.count*crafts);
-    if(row.inferred_units_sold_24h!==null && row.units_made!==null)addQty(outputTotals,recipe.output_id,row.units_made);
+    if(recipe.output_id && row.units_made!==null)addQty(available,recipe.output_id,row.units_made);
     return {id,crafts,recipe,row};
   });
+  // Explicit plan lines supply each other first. Only their leftover units can be sold.
+  function useProduced(id,needed) {
+    const used=Math.min(needed,available.get(id)||0);
+    if(used){
+      addQty(available,id,-used);
+      addQty(internal,id,used);
+    }
+    return needed-used;
+  }
   const components=[];
-  for(const [id,needed] of direct){
+  for(const [id,gross] of direct){
+    const needed=useProduced(id,gross);
+    if(!needed)continue;
     const choices=lookup.byItem.get(id)||[], choice=choices.find(r=>r.id===state.methods?.[id]);
     const owned=Math.min(needed,safeQty(stock[id],1_000_000_000));
     const remaining=needed-owned;
@@ -87,9 +119,34 @@ export function calculatePlan(state,catalog,market,basis,lookup=optionsFor(catal
       if(choices.length)components.push({id,needed,choices,choice,runs:0,surplus:0});
     }
   }
-  // Existing components used before subcrafting are allocated once, even when
-  // another recipe also requires that item as a raw material.
+  // Reuse remaining explicit output and whole-subcraft surplus for this tier's inputs.
+  // An allocated owned component remains an economic cost even if a subcraft made excess.
+  const surplusByItem=new Map(components.filter(c=>c.surplus>0).map(c=>[c.id,c]));
+  const usedOutputs=new Set([...internal.keys(),...components.filter(c=>c.runs>0).map(c=>c.id)]);
+  for(const [id,needed] of leaves){
+    let remainder=useProduced(id,needed);
+    const component=surplusByItem.get(id);
+    if(component){
+      component.surplusUsed=Math.min(remainder,component.surplus);
+      component.surplus-=component.surplusUsed;
+      remainder-=component.surplusUsed;
+      if(component.surplusUsed)usedOutputs.add(id);
+    }
+    if(remainder<needed)usedOutputs.add(id);
+    if(remainder)leaves.set(id,remainder);
+    else leaves.delete(id);
+  }
   for(const [id,owned] of crafted) if(owned)addQty(leaves,id,owned);
+  const planningIssues=[];
+  if(hasCircularInput([...lines.map(l=>l.recipe),...components.filter(c=>c.runs>0).map(c=>c.choice)])){
+    planningIssues.push('Circular material use needs starting stock and a craft order. Separate these crafts to price them.');
+  }
+  for(const id of usedOutputs){
+    const item=catalog.items[id];
+    if(item?.binding!=null && ![0,2,3].includes(item.binding)){
+      planningIssues.push('Internal use of '+(item.name||'item '+id)+' requires a verified crafter for this bound material.');
+    }
+  }
   const shopping=[...leaves].map(([id,needed])=>{
     const owned=safeQty(stock[id],1_000_000_000);
     const buy=Math.max(0,needed-owned);
@@ -102,14 +159,23 @@ export function calculatePlan(state,catalog,market,basis,lookup=optionsFor(catal
       replacementKnown:replacement.knownCost,replacementEstimate:replacement.estimate,replacementAssumedUnit:replacement.assumedUnit};
   }).sort((a,b)=>a.name.localeCompare(b.name));
 
-  const missingRecipe=lines.some(l=>!completeMaterials(l.recipe));
+  const missingRecipe=lines.some(l=>!completeMaterials(l.recipe)) || planningIssues.length>0;
   const cash=missingRecipe?null:safeTotal([overhead,...shopping.map(m=>m.cost)]);
   const fullCost=missingRecipe?null:safeTotal(shopping.map(m=>m.replacement));
-  const cashKnown=safeTotal([overhead,...shopping.map(m=>m.knownCost)]);
-  const fullCostKnown=safeTotal(shopping.map(m=>m.replacementKnown));
+  const cashKnown=planningIssues.length?null:safeTotal([overhead,...shopping.map(m=>m.knownCost)]);
+  const fullCostKnown=planningIssues.length?null:safeTotal(shopping.map(m=>m.replacementKnown));
   const cashEstimate=missingRecipe?null:safeTotal([overhead,...shopping.map(m=>m.estimate)]);
   const fullCostEstimate=missingRecipe?null:safeTotal(shopping.map(m=>m.replacementEstimate));
 
+  // Attribute internal units to producers in plan order, before checking shared external demand.
+  const unassignedInternal=new Map(internal);
+  for(const line of lines){
+    const output=line.recipe?.output_id, made=line.row?.units_made;
+    line.internalUsed=Math.min(unassignedInternal.get(output)||0,made||0);
+    if(line.internalUsed)addQty(unassignedInternal,output,-line.internalUsed);
+    line.externalUnits=Number.isSafeInteger(made)?made-line.internalUsed:null;
+    if(line.externalUnits>0 && line.row.inferred_units_sold_24h!==null)addQty(outputTotals,output,line.externalUnits);
+  }
   const demandGaps=new Map();
   if (basis==='recent') {
     for (const [id,quantity] of outputTotals) {
@@ -119,14 +185,18 @@ export function calculatePlan(state,catalog,market,basis,lookup=optionsFor(catal
   }
   for (const line of lines) {
     const gap=demandGaps.get(line.recipe?.output_id);
-    line.proceeds=gap?null:(line.row?.net_proceeds_copper??null);
-    line.saleReason=line.proceeds===null?(gap || line.row?.pricing_notes || 'Recipe unavailable in this catalog.'):'';
+    const sale=line.internalUsed && line.externalUnits>0
+      ? saleQuote(line.recipe.output_id,line.externalUnits,catalog,market,basis) : null;
+    const externalProceeds=sale?sale.net:(line.row?.net_proceeds_copper??null);
+    line.proceeds=line.externalUnits===0?0:gap?null:externalProceeds;
+    if(planningIssues.length)line.proceeds=null;
+    line.saleReason=line.proceeds===null?(planningIssues[0] || gap || sale?.reason || line.row?.pricing_notes || 'Recipe unavailable in this catalog.'):'';
   }
   const proceeds=safeTotal(lines.map(l=>l.proceeds));
-  const proceedsKnown=safeTotal(lines.map(l=>l.proceeds??0));
+  const proceedsKnown=planningIssues.length?null:safeTotal(lines.map(l=>l.proceeds??0));
   const profitFor=materials=>proceeds!==null && materials!==null?safeTotal([proceeds,-materials,-overhead]):null;
   return {lines,components,shopping,cash,cashKnown,cashEstimate,fullCost,fullCostKnown,fullCostEstimate,
-    overhead,proceeds,proceedsKnown,profit:profitFor(fullCost),profitEstimate:profitFor(fullCostEstimate),demandOK:demandGaps.size===0};
+    overhead,proceeds,proceedsKnown,planningIssues,profit:profitFor(fullCost),profitEstimate:profitFor(fullCostEstimate),demandOK:demandGaps.size===0};
 }
 
 export function createProductionPlan(host,{onChange=()=>{},onDepth=()=>{},request}={}) {
@@ -194,31 +264,34 @@ export function createProductionPlan(host,{onChange=()=>{},onDepth=()=>{},reques
     const book=depth.book(market);
     value=calculatePlan({...state,overheads},catalog,book,basis,lookup);
     const {lines,components,shopping,cash,cashEstimate,cashKnown,fullCost,fullCostEstimate,fullCostKnown,overhead,proceeds,proceedsKnown,profit,profitEstimate}=value;
-    const label=basis==='recent'?'Recent sales':'Current ask';
+    const label=basis==='recent'?'Inferred sales (24h)':'Current ask';
     const name=id=>escapeText(catalog.items[id]?.name||'Item '+id);
     const metrics=[
-      metric('Cash required',cash,cashEstimate,coverage(cash,cashEstimate,cashKnown,'Purchases + crafting overhead')),
-      metric('Materials at market value',fullCost,fullCostEstimate,coverage(fullCost,fullCostEstimate,fullCostKnown,'Includes owned materials')),
-      metric('After-fee sales',proceeds,null,proceeds===null?money(proceedsKnown)+' priced · see planned crafts':'Auction cut deducted'),
+      metric('Cash required',cash,cashEstimate,coverage(cash,cashEstimate,cashKnown,'Verified listing costs + overhead')),
+      metric('Materials at market value',fullCost,fullCostEstimate,coverage(fullCost,fullCostEstimate,fullCostKnown,'Quoted purchase value, including owned materials')),
+      metric('Estimated sale proceeds',proceeds,null,proceeds===null?money(proceedsKnown)+' priced · see planned crafts':'External sales only, after auction fees'),
       metric('Estimated profit',profit,profitEstimate,profit!==null?'After materials and overhead':Number.isFinite(profitEstimate)?'Uses projected material prices':[fullCost===null?'Material value incomplete':'',proceeds===null?'Sale proceeds incomplete':''].filter(Boolean).join(' · '),true)
     ].join('');
     const products=lines.map(l=>{
       const title=escapeText(l.recipe?.name||l.id);
       const note=l.proceeds===null?'<small class="pl-price-detail">'+escapeText(l.saleReason)+'</small>':'';
+      const allocation=l.internalUsed?'<small>'+num(l.internalUsed)+' used in plan · '+num(l.externalUnits)+' to sell</small>':'';
+      const yieldNote=l.recipe?.yield_variable?' · minimum yield':'';
       const recipeNote=!l.recipe?.materials?.length?' · Ingredient list unavailable':'';
-      return '<tr><td><strong>'+title+'</strong><small>'+escapeText(l.recipe?.profession||'Unavailable recipe')+recipeNote+'</small></td><td><input aria-label="Crafts of '+title+'" data-quantity="'+escapeText(l.id)+'" type="number" min="1" max="'+maxCrafts+'" value="'+l.crafts+'"></td><td>'+(Number.isFinite(l.row?.units_made)?num(l.row.units_made):'—')+'</td><td>'+money(l.proceeds)+note+'</td><td><button class="pl-remove" data-remove="'+escapeText(l.id)+'" aria-label="Remove '+title+'">Remove</button></td></tr>';
+      return '<tr><td><strong>'+title+'</strong><small>'+escapeText(l.recipe?.profession||'Unavailable recipe')+recipeNote+'</small></td><td><input aria-label="Crafts of '+title+'" data-quantity="'+escapeText(l.id)+'" type="number" min="1" max="'+maxCrafts+'" value="'+l.crafts+'"></td><td>'+(Number.isFinite(l.row?.units_made)?num(l.row.units_made)+yieldNote:'—')+allocation+'</td><td>'+money(l.proceeds)+note+'</td><td><button class="pl-remove" data-remove="'+escapeText(l.id)+'" aria-label="Remove '+title+'">Remove</button></td></tr>';
     }).join('');
     const mats=shopping.map(m=>{
       const item=book.items[m.id];
       const valuation=m.owned>0 && m.replacement===null?'<small class="pl-price-detail">Market valuation · '+num(m.replacementCovered)+' of '+num(m.needed)+' verified. '+escapeText(m.replacementReason)+'</small>':'';
       return '<tr><td><strong>'+name(m.id)+'</strong>'+valuation+'</td><td>'+money(item?.lowest)+'</td><td>'+num(m.needed)+'</td><td><input type="number" min="0" max="1000000000" data-owned="'+m.id+'" aria-label="Owned '+name(m.id)+'" value="'+m.owned+'"></td><td>'+num(m.buy)+'</td><td>'+materialCost(m)+'</td></tr>';
     }).join('');
-    const comps=components.map(c=>'<div class="pl-component"><div><strong>'+name(c.id)+'</strong><small>'+num(c.needed)+' required'+(c.choice?' · '+num(c.runs)+' subcrafts'+(c.surplus?' · '+c.surplus+' surplus':''):'')+'</small></div><select aria-label="Source for '+name(c.id)+'" data-source="'+c.id+'"><option value="">Buy at auction</option>'+c.choices.map(r=>'<option value="'+escapeText(r.id)+'" '+(c.choice===r?'selected':'')+'>Make · '+escapeText(r.name)+' ('+escapeText(r.profession)+')</option>').join('')+'</select></div>').join('');
+    const comps=components.map(c=>'<div class="pl-component"><div><strong>'+name(c.id)+'</strong><small>'+num(c.needed)+' required'+(c.choice?' · '+num(c.runs)+' subcrafts'+(c.surplusUsed?' · '+num(c.surplusUsed)+' excess used in plan':'')+(c.surplus?' · '+c.surplus+' surplus':''):'')+'</small></div><select aria-label="Source for '+name(c.id)+'" data-source="'+c.id+'"><option value="">Buy at auction</option>'+c.choices.map(r=>'<option value="'+escapeText(r.id)+'" '+(c.choice===r?'selected':'')+'>Make · '+escapeText(r.name)+' ('+escapeText(r.profession)+')</option>').join('')+'</select></div>').join('');
     host.innerHTML=header+'<p class="pl-scope">'+escapeText([market.region,market.ruleset,market.house,label].join(' · '))+'</p>'+
       (context?'<p class="pl-market-status">'+escapeText(context)+'</p>':'')+
+      value.planningIssues.map(issue=>'<p class="pl-warning">'+escapeText(issue)+'</p>').join('')+
       '<div class="pl-metrics">'+metrics+'</div><p class="pl-footnote">Owned materials reduce cash required. Crafting overhead for this plan is '+money(overhead)+'.</p>'+
-      '<h3>Planned crafts</h3><div class="pl-scroll"><table><thead><tr><th>Recipe</th><th>Crafts</th><th>Output</th><th>After fees</th><th></th></tr></thead><tbody>'+products+'</tbody></table></div>'+
-      (comps?'<details class="pl-components"'+(expanded?' open':'')+'><summary>Buy or make components <span>'+components.length+'</span></summary><p>Making a component replaces its purchase with the materials for whole subcrafts. Surplus stays in inventory.</p>'+comps+'</details>':'')+
+      '<h3>Planned crafts</h3><div class="pl-scroll"><table><thead><tr><th>Recipe</th><th>Crafts</th><th>Output</th><th>Est. after fees</th><th></th></tr></thead><tbody>'+products+'</tbody></table></div>'+
+      (comps?'<details class="pl-components"'+(expanded?' open':'')+'><summary>Buy or make components <span>'+components.length+'</span></summary><p>Making a component replaces its purchase with the materials for whole subcrafts. Other inputs in this plan can use the surplus. Any remaining units stay in inventory.</p>'+comps+'</details>':'')+
       '<div class="pl-shop-head"><h3>Material shopping list</h3><button data-copy class="subtle-btn">Copy shopping list</button></div><div class="pl-scroll"><table><thead><tr><th>Material</th><th>Lowest ask / unit</th><th>Required</th><th>Owned</th><th>To buy</th><th>Buy cost</th></tr></thead><tbody>'+mats+'</tbody></table></div><p data-depth-status aria-live="polite" class="pl-depth-status"></p><p aria-live="polite" class="pl-notice">'+escapeText(notice)+'</p>';
     if(focusKey)[...host.querySelectorAll('['+focusKey+']')].find(el=>el.getAttribute(focusKey)===focusValue)?.focus({preventScroll:true});
     checkDepth();
@@ -240,6 +313,7 @@ export function createProductionPlan(host,{onChange=()=>{},onDepth=()=>{},reques
     const remove=e.target.closest('[data-remove]');
     if(remove){delete state.lines[remove.dataset.remove];change();return;}
     if(!e.target.closest('[data-copy]')||!value)return;
+    if(value.planningIssues.length){notice=value.planningIssues[0];render();return;}
     const text=value.shopping.filter(m=>m.buy>0).map(m=>m.buy+' × '+m.name).join('\n');
     if(!text){notice='All required materials are owned.';render();return;}
     try {await navigator.clipboard.writeText(text);notice='Shopping list copied.';render();}

@@ -27,7 +27,7 @@
 <section class="stats" aria-label="Selected market statistics">
 <div class="stat"><div class="stat-icon amber"><i data-icon="book"></i></div><div><div class="stat-label">Recipes in scope</div><strong id="stat-recipes">—</strong></div></div>
 <div class="stat"><div class="stat-icon teal"><i data-icon="trend"></i></div><div><div class="stat-label">Profitable recipes</div><strong id="stat-profit">—</strong></div></div>
-<div class="stat"><div class="stat-icon ochre"><i data-icon="coins"></i></div><div><div class="stat-label">Best profit per batch</div><strong id="stat-best">—</strong></div></div>
+<div class="stat"><div class="stat-icon ochre"><i data-icon="coins"></i></div><div><div class="stat-label">Best est. profit per batch</div><strong id="stat-best">—</strong></div></div>
 </section>
 <section class="filters" aria-label="Market filters">
 <label id="profession-label"><span>Profession</span><select id="profession" aria-label="Profession"></select></label>
@@ -40,10 +40,10 @@
 <div class="main-grid" id="explorer-grid">
 <section class="results panel" id="results" aria-labelledby="result-title" tabindex="-1">
 <div class="panel-top"><div class="panel-heading"><h2 id="result-title">Recipe explorer</h2><span class="counter" id="result-total">—</span></div>
-<label class="sort-lab">Sort by <select id="sort" aria-label="Sort recipes"><option value="profit">Net profit</option><option value="hour">Gold per hour</option><option value="roi">ROI</option><option value="volume">24h sales volume</option><option value="cost">Lowest cost</option><option value="name">Name</option></select></label></div>
+<label class="sort-lab">Sort by <select id="sort" aria-label="Sort recipes"><option value="profit">Est. net profit</option><option value="hour">Gold per hour</option><option value="roi">ROI</option><option value="volume">Inferred sales (24h)</option><option value="cost">Lowest cost</option><option value="name">Name</option></select></label></div>
 <div class="table-tools"><label class="search"><i data-icon="search"></i><input id="search" type="search" placeholder="Search recipes or materials" aria-label="Search recipes or ingredients" autocomplete="off"></label>
 <select id="status" aria-label="Profit status"><option value="profitable">Profitable</option><option value="all">All statuses</option><option value="loss">Loss</option><option value="break_even">Break-even</option><option value="unpriced">Unpriced</option></select></div>
-<div class="table-scroll"><table><thead><tr><th scope="col">Recipe</th><th scope="col" class="numeric cost-col">Craft cost</th><th scope="col" class="numeric">Net profit</th><th scope="col" id="metric-heading" class="numeric roi-col">ROI</th><th scope="col" class="save-col"><span class="sr">Favorite recipe</span></th></tr></thead><tbody id="recipe-rows"></tbody></table></div>
+<div class="table-scroll"><table><thead><tr><th scope="col">Recipe</th><th scope="col" class="numeric cost-col">Craft cost</th><th scope="col" class="numeric">Est. net profit</th><th scope="col" id="metric-heading" class="numeric roi-col">ROI</th><th scope="col" class="save-col"><span class="sr">Favorite recipe</span></th></tr></thead><tbody id="recipe-rows"></tbody></table></div>
 <div class="empty" id="empty" hidden><div class="empty-icon"><i data-icon="search"></i></div><h3 id="empty-title"></h3><p id="empty-text"></p><button id="empty-action" class="subtle-btn"></button></div>
 <div class="table-foot"><span id="page-range" aria-live="polite"></span><div class="pages" id="pagination"></div></div>
 </section>
@@ -60,7 +60,7 @@
 <div class="addon-fields">
 <label>Region<select id="addon-region"><option value="EU">Europe (EU)</option><option value="NA">North America (NA)</option></select></label>
 <label>Auction house<select id="addon-house"></select></label>
-<label>Sale estimate<select id="addon-basis"><option value="recent">Recent sales</option><option value="ask">Current ask</option></select></label>
+<label>Sale estimate<select id="addon-basis"><option value="recent">Inferred sales (24h)</option><option value="ask">Current ask</option></select></label>
 </div>
 <p class="addon-instruction" id="addon-instruction">Select your game’s <code>_forever_</code> folder or its <code>Interface/AddOns</code> folder to install the addon.</p>
 <div class="addon-actions"><button class="subtle-btn" id="addon-primary" disabled>Install and connect…</button><button class="text-btn" id="addon-folder" hidden>Change folder…</button><button class="text-btn" id="addon-disconnect" hidden>Disconnect</button></div>
@@ -76,7 +76,7 @@
 <p id="source-current"></p>
 <h3>Market updates</h3><p>Goblinworks checks all 24 auction houses hourly while the app runs. Delayed houses retry about every five minutes. Each house updates when its price and sales timestamps agree. A limited-depth preview uses only quantities confirmed by the sales provider.</p><p id="last-check" aria-live="polite"></p><button class="subtle-btn" id="refresh-prices" type="button">Refresh prices now</button><span id="refresh-feedback" role="status"></span>
 <h3>How profit is calculated</h3><p>Net profit is the sale value of the full batch, minus the auction fee, ingredient purchases and any extra crafting cost. The report assumes the batch sells in one posting.</p>
-<dl><dt>Recent sales</dt><dd>Uses the lower of the current ask and the 24-hour mean inferred sale price. The recorded volume must cover the batch.</dd><dt>Current ask</dt><dd>Values each output unit at the cheapest listed price in the selected house.</dd><dt>Unpriced</dt><dd>Open a recipe to see which listing, ingredient quantity or sales observation is missing.</dd></dl>
+<dl><dt>Inferred sales (24h)</dt><dd>Uses the lower of the current ask and the 24-hour mean inferred sale price. The provider estimates volume from listing changes and disappearances. This inferred volume must cover the batch.</dd><dt>Current ask</dt><dd>Values each output unit at the cheapest listed price in the selected house.</dd><dt>Unpriced</dt><dd>Open a recipe to see which listing, ingredient quantity or sales observation is missing.</dd></dl>
 <h3>Gold per hour</h3><p>The hourly rate divides batch profit by crafting time including cooldowns between repeat crafts. The recipe panel also shows active crafting time. Client spell data supplies cast times, and you can enter your measured time. Sourcing materials and waiting for buyers take additional time.</p>
 <p><a href="/tutorial.html">Read the desktop tutorial</a></p>
 <h3>Sources</h3><p><a href="https://wago.tools/db2/" target="_blank" rel="noopener">WoW client spell data</a>, <a href="https://auctionhouse.tk.gg/data/" target="_blank" rel="noopener">Auction House profession recipes and inferred sales</a>, <a href="https://wowforeverhq.com/professions/cooking/" target="_blank" rel="noopener">Forever HQ cooking records</a> and <a href="https://github.com/RuslanMunasipov/quest-murder-prices" target="_blank" rel="noopener">GitHub auction snapshots</a>.</p>

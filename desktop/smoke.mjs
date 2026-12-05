@@ -33,6 +33,23 @@ export async function verifyWindow(window, home) {
   assert.equal(updates.currentVersion, expectedVersion);
   assert.equal(updates.phase, 'unavailable'); // Smoke runs never contact GitHub.
 
+  const planCheck = await webContents.executeJavaScript(`(async () => {
+    const el = id => document.getElementById(id);
+    el('status').value='all'; el('status').dispatchEvent(new Event('change'));
+    el('search').value='Charred Wolf Meat'; el('search').dispatchEvent(new Event('input'));
+    const until = Date.now()+10000;
+    while (!el('recipe-rows').querySelector('.save') && Date.now()<until) await new Promise(r=>setTimeout(r,30));
+    const row=el('recipe-rows').querySelector('tr');
+    row.querySelector('.save').click(); el('watch-nav').click();
+    el('detail-host').querySelector('.rd-add').click();
+    const qty=el('plan-host').querySelector('[data-quantity]'); qty.value=3; qty.dispatchEvent(new Event('change',{bubbles:true}));
+    const stock=el('plan-host').querySelector('[data-owned]'); stock.value=1; stock.dispatchEvent(new Event('change',{bubbles:true}));
+    const state=JSON.parse(localStorage.getItem('goblinworks:production-plan:v1'));
+    return {favorite:JSON.parse(localStorage.getItem('goblinworks:favorites')).includes('Cooking:2538'),
+      crafts:state.lines['Cooking:2538'], owned:Object.values(state.stock['EU:110']).includes(1)};
+  })()`);
+  assert.deepEqual(planCheck,{favorite:true,crafts:3,owned:true});
+
   // The smoke process supplies a disposable _forever_/Interface/AddOns chooser.
   const connection = await webContents.executeJavaScript(`(async () => {
     const byId = id => document.getElementById(id);
@@ -52,7 +69,7 @@ export async function verifyWindow(window, home) {
     await waitFor(()=>!byId('addon-status').hidden && !byId('addon-primary').disabled);
     const status=await (await fetch('/api/addon/status')).json();
     byId('addon-basis').value='recent'; byId('addon-primary').click();
-    await waitFor(()=>byId('addon-market').textContent.includes('Recent sales') && !byId('addon-primary').disabled);
+    await waitFor(()=>byId('addon-market').textContent.includes('Inferred sales (24h)') && !byId('addon-primary').disabled);
     byId('addon-disconnect').click();
     await waitFor(()=>byId('addon-status').hidden && !byId('addon-primary').disabled);
     byId('close-addon').click();

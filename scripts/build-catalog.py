@@ -47,8 +47,9 @@ def load_catalog(folder, build):
     # Blizzard's profession recipe ID is a SkillLineAbility ID, not a spell ID.
     raw_recipes = list(feed["recipes"])
     wanted = {r["id"] for r in raw_recipes}
-    abilities = {int(r["ID"]): int(r["Spell"]) for r in records("SkillLineAbility")
-                 if int(r["ID"]) in wanted}
+    skill_rows = {int(r["ID"]): r for r in records("SkillLineAbility")
+                  if int(r["ID"]) in wanted or int(r["Spell"]) in hq_recipes}
+    abilities = {native: int(r["Spell"]) for native, r in skill_rows.items() if native in wanted}
     if wanted != set(abilities):
         raise ValueError(f"{len(wanted - abilities.keys())} recipe IDs missing from build {build}")
 
@@ -68,8 +69,17 @@ def load_catalog(folder, build):
     cast_times = {r["ID"]: int(r["Base"]) / 1000 for r in records("SpellCastTimes")}
     cast = {int(r["SpellID"]): cast_times.get(r["CastingTimeIndex"]) for r in records("SpellMisc")
             if r["DifficultyID"] == "0" and int(r["SpellID"]) in spells}
-    cooldowns = {int(r["SpellID"]): max(int(r["RecoveryTime"]), int(r["CategoryRecoveryTime"])) / 1000
-                 for r in records("SpellCooldowns") if r["DifficultyID"] == "0" and int(r["SpellID"]) in spells}
+    cooldown_rows = {int(r["SpellID"]): r for r in records("SpellCooldowns")
+                     if r["DifficultyID"] == "0" and int(r["SpellID"]) in spells}
+    cooldowns = {spell: max(int(r["RecoveryTime"]), int(r["CategoryRecoveryTime"])) / 1000
+                 for spell, r in cooldown_rows.items()}
+    shared = {int(r["SpellID"]): int(r["Category"]) for r in records("SpellCategories")
+              if r["DifficultyID"] == "0" and int(r["Category"]) > 0
+              and int(cooldown_rows.get(int(r["SpellID"]), {}).get("CategoryRecoveryTime", 0)) > 0}
+    focus_names = {r["ID"]: r["Name_lang"] for r in records("SpellFocusObject")}
+    focus_rows = {int(r["SpellID"]): r for r in records("SpellCastingRequirements") if int(r["SpellID"]) in spells}
+    tool_names = {r["ID"]: r["Name_lang"] for r in records("TotemCategory")}
+    tool_rows = {int(r["SpellID"]): r for r in records("SpellTotems") if int(r["SpellID"]) in spells}
 
     # Effective random quantities are base +/- an integer spread. Quoting the
     # low end prevents fractional products and an overstatement of revenue.
@@ -84,7 +94,9 @@ def load_catalog(folder, build):
                 ranges[(spell, int(r["EffectItemType"]))] = (max(1, int(base) - spread), int(base) + spread)
 
     item_ids = set(feed["items"]) | set(hq["items"])
-    binding = {r["ID"]: int(r["Bonding"]) for r in records("ItemSparse") if r["ID"] in item_ids}
+    tool_ids = {row[key] for row in tool_rows.values() for key in ("Totem_0", "Totem_1") if row[key] != "0"}
+    sparse = {r["ID"]: (int(r["Bonding"]), r["Display_lang"]) for r in records("ItemSparse")
+              if r["ID"] in item_ids or r["ID"] in tool_ids}
     items = {}
     for key in sorted(item_ids, key=int):
         record = feed["items"].get(key) or hq["items"][key]
@@ -92,7 +104,8 @@ def load_catalog(folder, build):
         icon_stem = Path(icon).stem
         items[key] = {"name": record["name"], "icon": icon if record.get("icon") else None,
                       "icon_id": int(icon_stem) if icon_stem.isdigit() else None,
-                      "binding": binding.get(key), "vendor_price": feed["vendor"].get(key)}
+                      "binding": sparse[key][0] if key in sparse else None, "vendor_price": feed["vendor"].get(key),
+                      "class_name": record.get("cls"), "subclass_name": record.get("sub")}
 
     recipes = {}
     for source in raw_recipes:
@@ -110,9 +123,29 @@ def load_catalog(folder, build):
         if any(str(mat["item"]) not in items or not positive(mat["count"]) for mat in materials):
             raise ValueError(f"Invalid materials for {source['name']}")
         recipe_id = f"{profession}:{spell}"
+        skill = skill_rows.get(native)
+        if skill and int(skill["Spell"]) != spell:
+            raise ValueError(f"Different crafting spell in client skill row for {recipe_id}")
+        focus = focus_rows.get(spell, {}).get("RequiresSpellFocus", "0")
+        stations = [] if focus == "0" else [focus_names.get(focus)]
+        tools = []
+        if spell in tool_rows:
+            row = tool_rows[spell]
+            for slot in (0, 1):
+                category, item = row[f"RequiredTotemCategoryID_{slot}"], row[f"Totem_{slot}"]
+                if category != "0":
+                    tools.append(tool_names.get(category))
+                if item != "0":
+                    tools.append(sparse.get(item, (None, None))[1])
+        requirements = {"profession_id": int(skill["SkillLine"]) if skill else None,
+                        "min_skill": int(skill["MinSkillLineRank"]) if skill else None,
+                        "min_level": None, "specialization": None, "reputation": None,
+                        "tools": tools if all(tools) else None, "stations": stations if all(stations) else None,
+                        "cooldown_group": shared.get(spell), "acquisition": None}
         recipe = {"id": recipe_id, "spell_id": spell, "name": source["name"], "profession": profession,
                   "category": source["cat"], "output_id": output, "quantity": quantity, "materials": materials,
-                  "seconds_per_craft": cast.get(spell), "cooldown_seconds": cooldowns.get(spell, 0)}
+                  "seconds_per_craft": cast.get(spell), "cooldown_seconds": cooldowns.get(spell, 0),
+                  "requirements": requirements}
         if bounds:
             recipe.update(yield_variable=True, yield_max=bounds[1])
         if profession == "Cooking" and spell in hq_recipes:
@@ -126,7 +159,7 @@ def load_catalog(folder, build):
             recipe["api_ids"] = [native]
             recipes[recipe_id] = recipe
 
-    return {"build": build, "sources": {"recipes": AH, "cooking": HQ, "cooking_build": hq["build"],
+    return {"schema_version": 2, "build": build, "sources": {"recipes": AH, "cooking": HQ, "cooking_build": hq["build"],
             "client": DB2, "client_build": build, "auction_prices": "https://github.com/RuslanMunasipov/quest-murder-prices",
             "sales": "https://auctionhouse.tk.gg/data/"},
             "items": items, "recipes": sorted(recipes.values(), key=lambda r: (r["profession"], r["name"], r["spell_id"]))}

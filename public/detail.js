@@ -1,5 +1,7 @@
 import { iconURL } from './data.js';
 import { icon } from './icons.js';
+import {afterFee} from './production.js';
+import {basisLabel, snapshotLabel} from './provenance.js';
 
 const symbols = {
   book: '<path d="M3 4.5c2.8-.9 6-.4 9 1.4 3-1.8 6.2-2.3 9-1.4v14c-2.8-.9-6-.4-9 1.4-3-1.8-6.2-2.3-9-1.4z"/><path d="M12 6v14"/>',
@@ -36,9 +38,9 @@ export function figures(row, basis) {
   const totalCost = row.crafting_total_copper;
   if (basis === 'ask') {
     const unit = row.lowest_output_ask_copper;
-    const gross = Number.isFinite(unit) && Number.isFinite(row.units_made) ? unit * row.units_made : null;
-    const fee = Number.isFinite(gross) && Number.isFinite(row.ah_cut_pct) ? Math.floor(gross * row.ah_cut_pct / 100) : null;
-    const profit = [gross, fee, totalCost].every(Number.isFinite) ? gross - fee - totalCost : null;
+    const sale = afterFee(unit,row.units_made,row.ah_cut_pct);
+    const gross = sale?.gross ?? null, fee = sale?.fee ?? null;
+    const profit = sale && Number.isSafeInteger(totalCost) ? sale.net-totalCost : null;
     return { unit, gross, fee, profit };
   }
   if (row.sell_at === 'recent') return {unit:row.sell_unit_copper, gross:row.gross_sale_copper, fee:row.ah_fee_copper, profit:row.profit_copper};
@@ -79,7 +81,7 @@ function line(label, value, sub = '') {
   return `<div class="rd-line"><dt>${label}${sub ? `<small>${sub}</small>` : ''}</dt><dd>${value}</dd></div>`;
 }
 
-export function renderDetail(container, row, {saved = false, onToggle, basis = 'recent', catalog, recipe, onAdd, onTime, onOverhead, timingOverride, stale, limitedDepth} = {}) {
+export function renderDetail(container, row, {saved = false, onToggle, basis = 'recent', catalog, recipe, onAdd, onTime, onOverhead, timingOverride, pending, limitedDepth, imported} = {}) {
   const restore = container.contains(document.activeElement) && document.activeElement.matches('.rd-bookmark');
   const sameRecipe = container.dataset.rdKey === row?.key;
   const activityOpen = sameRecipe && container.querySelector('.rd-market:not(.rd-timing)')?.open;
@@ -101,7 +103,10 @@ export function renderDetail(container, row, {saved = false, onToggle, basis = '
   const crafts = `${num(row.crafts)} ${row.crafts === 1 ? 'craft' : 'crafts'}`;
   const batch = `${crafts} · ${num(row.units_made)} ${row.units_made === 1 ? 'unit' : 'units'}`;
   const label = saved ? 'Remove from favorites' : 'Add to favorites';
-  const model = basis === 'ask' ? 'Lowest asking price' : 'Recent sales';
+  const model = basisLabel(basis);
+  const snapshot = snapshotLabel(row.snapshot_utc,{pending,limited:limitedDepth,imported});
+  const costEvidence = !Number.isSafeInteger(row.ingredients_copper) ? 'Ingredient prices incomplete' :
+    imported ? 'Ingredient costs from the report' : 'Verified ingredient listing prices';
   const means = Number.isFinite(unit) ? `${num(row.units_made)} × ${coins(unit)}` : '';
   container.innerHTML = `<section class="rd-panel" aria-label="Recipe details">
     <div class="rd-heading"><div class="rd-eyebrow">${svg('book')} Recipe details</div>
@@ -109,7 +114,7 @@ export function renderDetail(container, row, {saved = false, onToggle, basis = '
     <div class="rd-identity">${picture(row.output_item_id,catalog,'rd-pic',row.profession)}<div><h3>${escapeText(row.recipe)}</h3>
     <p>${[row.profession,row.region,row.ruleset,row.house].filter(Boolean).map(escapeText).join(' · ')}</p></div></div>
     ${row.output_item && row.output_item !== row.recipe ? `<p class="rd-output">Produces ${escapeText(row.output_item)}</p>` : ''}
-    ${stale||limitedDepth?`<p class="rd-data-note">${limitedDepth?'Limited auction depth':'Stale snapshot'} · ${escapeText(new Date(row.snapshot_utc).toLocaleString('en-GB',{timeZone:'UTC'}))} UTC</p>`:''}
+    <p class="rd-data-note">${escapeText(snapshot)} · ${model}</p>
     <div class="rd-profit rd-${tone}">
       <div class="rd-profit-line"><span>Estimated profit</span>${Number.isFinite(roi) ? `<span class="rd-roi">${roi > 0 ? '+' : ''}${roi.toLocaleString('en', {maximumFractionDigits:1})}% ROI</span>` : ''}</div>
       <strong>${Number.isFinite(profit) ? coins(profit, true) : 'Unpriced'}</strong>
@@ -117,9 +122,9 @@ export function renderDetail(container, row, {saved = false, onToggle, basis = '
     </div>
     ${onAdd?`<button class="rd-add" type="button">${icon('plus')} Add to production plan</button>`:''}
     <div class="rd-section"><h4>Cost breakdown</h4>
-    <dl class="rd-lines">${line('Gross sale', coins(gross), means)}
+    <dl class="rd-lines">${line('Estimated gross sale', coins(gross), means)}
     ${line(`Auction fee <span class="rd-fraction">(${num(row.ah_cut_pct)}%)</span>`, coins(negative(fee)))}
-    ${line('Crafting cost', coins(negative(row.crafting_total_copper)), extra > 0 ? `Includes ${coins(extra)} extra cost` : '')}</dl>
+    ${line('Crafting cost', coins(negative(row.crafting_total_copper)), costEvidence + (extra > 0 ? ` · Includes ${coins(extra)} extra cost` : ''))}</dl>
     ${onOverhead?`<label class="rd-time rd-overhead">Extra cost per craft <span class="rd-copper"><input class="rd-extra" type="number" step="1" min="0" max="1000000000" inputmode="numeric" aria-label="Extra cost per craft in copper" value="${row.extra_cost_per_craft_copper||0}">c</span></label>`:''}
     ${pricingNotes(row, basis, Number.isFinite(profit))}</div>
     <div class="rd-section"><h4>Ingredients</h4>
@@ -134,7 +139,7 @@ export function renderDetail(container, row, {saved = false, onToggle, basis = '
     <details class="rd-market"${activityOpen ? ' open' : ''}><summary>${svg('chart')} Market activity</summary>
       <dl class="rd-lines">${line('Sale estimate basis', model)}${line('Lowest asking price', coins(row.lowest_output_ask_copper))}
       ${line('Units listed', num(row.output_listed_units))}${line('Inferred sales (24h)', num(row.inferred_units_sold_24h))}
-      ${line('Mean sale price (24h)', coins(row.inferred_mean_sale_copper))}</dl>
+      ${line('Inferred mean price (24h)', coins(row.inferred_mean_sale_copper))}</dl>
     </details>
   </section>`;
   const toggle = container.querySelector('.rd-bookmark');

@@ -46,16 +46,18 @@ end
 
 local function marketText()
     if not supported or (data.snapshotTime or 0) <= 0 then return nil end
-    local parts = {data.market or "Unknown market", data.basis == "ask" and "current ask" or "recent sales"}
+    local parts = {data.market or "Unknown market", data.basis == "ask" and "current ask" or "inferred sales (24h)"}
     local now = GetServerTime and GetServerTime() or time()
     if data.limited then parts[#parts+1] = "limited auction depth" end
     if data.pending and not data.limited then parts[#parts+1] = "previous snapshot, awaiting matching feeds" end
-    if now - data.snapshotTime > 2 * 3600 then parts[#parts+1] = "stale snapshot" end
-    parts[#parts+1] = date("!%d %b %H:%M UTC", data.snapshotTime)
+    if data.snapshotTime > now then parts[#parts+1] = "future snapshot time"
+    elseif now - data.snapshotTime > 2 * 3600 then parts[#parts+1] = "stale snapshot"
+    else parts[#parts+1] = "recent snapshot" end
+    parts[#parts+1] = date("!%d %b %Y %H:%M UTC", data.snapshotTime)
     return table.concat(parts, " · ")
 end
 
-local prefix = "Goblinworks profit per craft"
+local prefix = "Goblinworks estimated profit per craft"
 local function hasLine(tooltip)
     local name = tooltip:GetName()
     if not name then return false end

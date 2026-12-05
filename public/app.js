@@ -5,12 +5,11 @@ import {priceRecipe} from './production.js';
 import {createMarketFeed} from './live.js';
 import {createProductionPlan} from './plan.js';
 import {icon} from './icons.js';
+import {basisLabel, freshness, snapshotLabel, utc} from './provenance.js';
 
 const $ = id => document.getElementById(id);
 const fmt = new Intl.NumberFormat('en');
 const ratioFormat = new Intl.NumberFormat('en', {maximumFractionDigits:1});
-const utcFormat = new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeStyle:'short',timeZone:'UTC'});
-const utc = value => Number.isFinite(Date.parse(value)) ? utcFormat.format(Date.parse(value))+' UTC' : '';
 const esc = value => String(value ?? '').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[char]);
 const smallerScreen = matchMedia('(max-width:900px)');
 const scopeIds = ['region','ruleset','house'];
@@ -55,7 +54,8 @@ const listFields=[...scopeIds,'profession','basis','crafts','sort','status'];
 for (const el of document.querySelectorAll('[data-icon]')) el.innerHTML=icon(el.dataset.icon);
 for (const id of scopeIds) field(id,Object.entries(scopeLabels[id]),prefs[id]);
 field('profession',[['*','All professions']],'*');
-field('basis',[['recent','Recent sales'],['ask','Current ask']],prefs.basis);
+const bases = ['recent','ask'].map(value=>[value,basisLabel(value)]);
+field('basis',bases,prefs.basis);
 setChoice('sort',prefs.sort,'profit');
 setChoice('status',prefs.status,'profitable');
 $('crafts').value=Math.min(10000,Math.max(1,Math.floor(Number(prefs.crafts)||1)));
@@ -117,10 +117,13 @@ function sourceInfo() {
   const scanning=Boolean(status?.refreshing);
   $('refresh-prices').disabled=scanning;
   $('refresh-prices').textContent=scanning?'Checking prices…':'Refresh prices now';
-  const snapshots=imported ? imported.rows : selectedMarkets();
-  const timestamps=[...new Set(snapshots.map(m=>m.snapshot_utc).filter(x=>utc(x)))].sort();
+  const scope=currentScope();
+  const snapshots=imported ? imported.rows.filter(m=>matches(m,scope)) : selectedMarkets();
+  const timestamps=[...new Set(snapshots.map(m=>Date.parse(m.snapshot_utc)).filter(Number.isFinite))].sort((a,b)=>a-b);
   const pending=marketStates().filter(m=>m.pending);
-  $('snapshot').textContent=timestamps.length?'Snapshot · '+utc(timestamps[0])+(timestamps.length>1?' – '+utc(timestamps.at(-1)):''):loading?'Loading market snapshot…':'Awaiting matching feeds';
+  const ages=new Set(timestamps.map(stamp=>freshness(stamp)));
+  const prefix=ages.size>1?'Mixed snapshot ages':[...ages][0];
+  $('snapshot').textContent=timestamps.length?prefix+' · '+utc(timestamps[0])+(timestamps.length>1?' – '+utc(timestamps.at(-1)):''):imported?'Report has no snapshot time':loading?'Loading market snapshot…':'Awaiting matching feeds';
   $('refresh-mode').textContent=imported?'Imported CSV':'Hourly updates';
   $('source-current').textContent=imported ? imported.name+' · Cooking report · Build '+imported.build : catalog ? 'Manufacturing catalog · '+fmt.format(catalog.recipes.length)+' recipes · Build '+catalog.build : 'Connecting to the manufacturing catalog.';
   const allPending=(status?.markets||[]).filter(m=>m.pending).map(m=>[m.region,...(houses.get(Number(m.house_id))||[m.house_id])].join(' '));
@@ -132,7 +135,7 @@ function sourceInfo() {
   else if (pending.length) {
     const limited=selectedMarkets().filter(m=>m.limited_depth).length;
     const retained=pending.filter(m=>m.snapshot_utc).length-limited;
-    note=(pending.length===1?[pending[0].region,pending[0].ruleset,pending[0].house].join(' ')+' is':pending.length+' selected auction houses are')+' awaiting matching feeds. '+(limited?'Limited auction depth · Only confirmed quantities are priced. ':'')+(retained>0?'Previous matched prices are marked stale. ':'')+'Delayed houses retry automatically.';
+    note=(pending.length===1?[pending[0].region,pending[0].ruleset,pending[0].house].join(' ')+' is':pending.length+' selected auction houses are')+' awaiting matching feeds. '+(limited?'Limited auction depth · The book verifies only some purchase quantities. ':'')+(retained>0?'Retained prices use the previous matched book. ':'')+'Delayed houses retry automatically.';
   } else if (status?.checked_at && Date.now()-Date.parse(status.checked_at)>2*3600000) note='Price checks are delayed. Showing the last matched market prices.';
   $('report-message').textContent=note; $('report-notice').hidden=!note; $('resume-updates').hidden=!imported;
 }
@@ -150,9 +153,8 @@ function setPlanMarket() {
   const meta=marketStates()[0];
   let status='';
   if(market.snapshot_utc){
-    const stale=meta?.pending || Date.now()-Date.parse(market.snapshot_utc)>2*3600000;
-    status=(stale?'Last available prices · ':'Snapshot · ')+utc(market.snapshot_utc);
-    if(meta?.pending)status+=meta.limited_depth?' · Limited auction depth. Matching feeds retry automatically.':' · Waiting for matching feeds. The plan updates automatically.';
+    status=snapshotLabel(market.snapshot_utc,{pending:meta?.pending,limited:market.limited_depth});
+    if(meta?.pending)status+=' · Waiting for matching feeds.';
     if(feedState.error)status+=' · '+feedState.error;
   }else if(feedState.error)status=feedState.error;
   else if(meta?.pending)status='Waiting for matching auction feeds. The plan updates automatically.';
@@ -207,18 +209,12 @@ function updateCatalog(incoming) {
     cache=new WeakMap();
     if (!imported) setProfession(prefs.profession);
   }
-  if (imported) return;
+  if (imported) {sourceInfo();refreshProvenance();return;}
   if(view==='plan'){setPlanMarket();sourceInfo();return;}
   if (previous.catalog!==incoming.catalog || !sameSeries(prevMarkets,selectedMarkets()) || !rows.length) reprice();
   else {
     sourceInfo();
-    if (view!=='plan' && selected) {
-      const flags=status=>{
-        const m=status?.markets?.find(m=>m.region===selected.region && m.house_id===selected.house_id);
-        return [m?.pending, m?.limited_depth, m?.reason].join('|');
-      };
-      if (flags(previous.status)!==flags(incoming.status)) detail();
-    }
+    refreshProvenance();
   }
 }
 const feed=createMarketFeed({onUpdate:updateCatalog,onError:message=>{if (!imported) announce(message);}});
@@ -288,16 +284,33 @@ function toggleFavorite(row) {
   persist('favorites',[...favorites]);$('watch-count').textContent=fmt.format(favorites.size);
   if (view==='favorites'&&on) {if ($('recipe-dialog').open) $('recipe-dialog').close();reprice();} else render();
 }
-function stale(row) {
-  return !imported&&row.snapshot_utc&&!limitedDepth(row)&&marketStates().some(m=>m.pending&&m.region===row.region&&Number(m.house_id)===Number(row.house_id));
+function rowSource(row) {
+  const same=m=>m.region===row.region && m.house_id===row.house_id;
+  return {imported:Boolean(imported),pending:!imported&&feedState.status?.markets?.find(same)?.pending,
+    limitedDepth:!imported&&feedState.markets.find(same)?.limited_depth};
 }
-function limitedDepth(row) {
-  return !imported&&feedState.markets.some(m=>m.limited_depth&&m.house_id===row.house_id&&m.region===row.region);
+function rowCaption(row) {
+  const source=rowSource(row), parts=[row.profession];
+  if(scopeIds.some(id=>$(id).value==='*')) parts.push(row.region,row.ruleset,row.house);
+  const age=freshness(row.snapshot_utc);
+  if(age!=='Recent snapshot') parts.push(age);
+  if(source.limitedDepth)parts.push('Limited depth');else if(source.pending&&row.snapshot_utc)parts.push('Previous book');
+  return parts.filter(Boolean).join(' · ');
+}
+function refreshProvenance(){
+  for(const [index,tr] of Array.from($('recipe-rows').rows).entries()){
+    const row=shownRows[index],caption=tr.querySelector('.recipe-label small');
+    if(row&&caption)caption.textContent=rowCaption(row);
+  }
+  if(!selected)return;
+  const {pending,limitedDepth,imported:report}=rowSource(selected);
+  const text=snapshotLabel(selected.snapshot_utc,{pending,limited:limitedDepth,imported:report})+' · '+basisLabel($('basis').value);
+  for(const note of document.querySelectorAll('.rd-data-note'))note.textContent=text;
 }
 function detail() {
   const recipe=selected&&recipesById.get(favoriteId(selected));
   const settings={saved:selected&&favorites.has(favoriteId(selected)),basis:$('basis').value,catalog:feedState.catalog,recipe,
-    stale:selected&&stale(selected),limitedDepth:selected&&limitedDepth(selected),timingOverride:overrides[recipe?.id],onToggle:toggleFavorite,
+    ...(selected&&rowSource(selected)),timingOverride:overrides[recipe?.id],onToggle:toggleFavorite,
     onOverhead:imported||!recipe?null:copper=>{
       if (copper>0) overheads[recipe.id]=copper;else delete overheads[recipe.id];
       persist('craft-overheads',overheads);cache=new WeakMap();reprice();
@@ -331,14 +344,11 @@ function pick(row) {
 function rowHTML(row) {
   const status=statusOf(row),active=selected?.key===row.key,on=favorites.has(favoriteId(row));
   const market=[row.region,row.ruleset,row.house].join(' · ');
-  const parts=[row.profession];
-  if (scopeIds.some(id=>$(id).value==='*')) parts.push(market);
-  if (limitedDepth(row)) parts.push('Limited depth'); else if (stale(row)) parts.push('Stale');
   const ratio=roi(row);
   const metricValue=$('sort').value==='hour'?coins(row.profit_per_hour_copper):$('sort').value==='volume'?(row.inferred_units_sold_24h==null?'—':fmt.format(row.inferred_units_sold_24h)):ratio===null?'—':ratioFormat.format(ratio)+'%';
   const action=on?'Remove from favorites':'Add to favorites';
-  const compactMetric=$('sort').value==='hour'?'<small class="metric-mobile">'+metricValue+' / h</small>':$('sort').value==='volume'?'<small class="metric-mobile">'+metricValue+' sold / 24h</small>':'';
-  return '<tr data-key="'+esc(row.key)+'"'+(active?' class="selected"':'')+'><td><button class="recipe-link recipe-cell" '+(active?'aria-current="true" ':'')+'aria-label="'+esc('Inspect '+row.recipe+', '+market)+'">'+picture(row.output_item_id,feedState.catalog,'recipe-icon',row.profession)+'<span class="recipe-label"><strong>'+esc(row.recipe)+'</strong><small>'+esc(parts.join(' · '))+'</small></span></button></td>'+
+  const compactMetric=$('sort').value==='hour'?'<small class="metric-mobile">'+metricValue+' / h</small>':$('sort').value==='volume'?'<small class="metric-mobile">'+metricValue+' inferred / 24h</small>':'';
+  return '<tr data-key="'+esc(row.key)+'"'+(active?' class="selected"':'')+'><td><button class="recipe-link recipe-cell" '+(active?'aria-current="true" ':'')+'aria-label="'+esc('Inspect '+row.recipe+', '+market)+'">'+picture(row.output_item_id,feedState.catalog,'recipe-icon',row.profession)+'<span class="recipe-label"><strong>'+esc(row.recipe)+'</strong><small>'+esc(rowCaption(row))+'</small></span></button></td>'+
     '<td class="numeric cost-col">'+coins(row.crafting_total_copper)+'</td><td class="numeric net '+(status==='profitable'?'gain':status==='loss'?'loss':'')+'">'+coins(metric(row),true)+compactMetric+'</td><td class="numeric roi-col muted">'+metricValue+'</td>'+
     '<td class="save-col"><button class="save '+(on?'on':'')+'" aria-pressed="'+on+'" aria-label="'+esc(action+' · '+row.recipe)+'" title="'+action+'">'+icon('star')+'</button></td></tr>';
 }
@@ -356,7 +366,7 @@ function render() {
   page=Math.min(page,Math.max(1,numPages));
   shownRows=visibleRows.slice((page-1)*pageSize,page*pageSize);
   selected=shownRows.find(r=>r.key===selected?.key)||shownRows[0]||null;
-  $('metric-heading').textContent=$('sort').value==='hour'?'Gold/hour':$('sort').value==='volume'?'24h sales':'ROI';
+  $('metric-heading').textContent=$('sort').value==='hour'?'Est. gold/hour':$('sort').value==='volume'?'Inferred sales (24h)':'ROI';
   $('recipe-rows').innerHTML=shownRows.map(rowHTML).join('');
   $('result-total').textContent=fmt.format(count);
   $('page-range').textContent=count?fmt.format((page-1)*pageSize+1)+'–'+fmt.format(Math.min(count,page*pageSize))+' of '+fmt.format(count):'0 results';
@@ -423,8 +433,8 @@ $('upload').onchange=async()=>{
       const values=new Set(report.rows.map(r=>r[id]));
       field(id,Object.entries(scopeLabels[id]).filter(([value])=>value==='*'||values.has(value)),values.has($(id).value)?$(id).value:[...values][0]);
     }
-    const bases=report.rows.some(r=>r.sell_at==='recent')?[['recent','Recent sales'],['ask','Current ask']]:[['ask','Current ask']];
-    field('basis',bases,$('basis').value);enableCSVMode(true);
+    const reportBases=report.rows.some(r=>r.sell_at==='recent')?bases:bases.filter(([key])=>key==='ask');
+    field('basis',reportBases,$('basis').value);enableCSVMode(true);
     $('crafts').value=report.rows.every(r=>r.crafts===report.rows[0].crafts)?report.rows[0].crafts:'';
     if ($('sort').value==='hour') $('sort').value='profit';
     page=1;selected=null;$('search').value='';$('method-dialog').close();announce('');reprice();
@@ -434,7 +444,7 @@ $('upload').onchange=async()=>{
 $('resume-updates').onclick=()=>{
   imported=null;const previous=beforeImport||prefs;enableCSVMode(false);
   for (const id of scopeIds) field(id,Object.entries(scopeLabels[id]),previous[id]);
-  setProfession(previous.profession);field('basis',[['recent','Recent sales'],['ask','Current ask']],previous.basis);
+  setProfession(previous.profession);field('basis',bases,previous.basis);
   for (const id of ['crafts','status','sort']) $(id).value=previous[id];
   page=1;selected=null;$('search').value='';cache=new WeakMap();rows=[];
   feed.setScope(currentScope());feed.refresh();reprice();announce('');

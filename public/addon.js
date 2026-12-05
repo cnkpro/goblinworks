@@ -1,6 +1,7 @@
+import {basisLabel, snapshotLabel} from './provenance.js';
+
 const $ = id => document.getElementById(id);
 const marketName = (houses, houseId) => (houses.get(Number(houseId)) || []).join(' · ');
-const dateFormat = new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeStyle:'short',timeZone:'UTC'});
 
 async function request(action, settings) {
   const options = settings === undefined ? {cache:'no-store'} : {
@@ -34,13 +35,11 @@ export function setupAddon({houses, currentMarket, overheads}) {
       $('addon-location').textContent = status.folder;
       $('addon-version').textContent = status.addonVersion ? 'Goblinworks '+status.addonVersion : 'Waiting to verify the installed version';
       $('addon-market').textContent = [status.region, marketName(houses,status.houseId),
-        status.basis === 'ask' ? 'Current ask' : 'Recent sales'].join(' · ');
+        basisLabel(status.basis)].join(' · ');
       const timestamp = Date.parse(status.snapshotTime);
       const notes = [];
       if (Number.isFinite(timestamp)) {
-        notes.push(dateFormat.format(timestamp)+' UTC');
-        if (status.limitedDepth) notes.push('Limited auction depth');
-        else if (status.pending || Date.now()-timestamp>2*60*60*1000) notes.push('Stale snapshot');
+        notes.push(snapshotLabel(timestamp,{pending:status.pending,limited:status.limitedDepth}));
         notes.push(Number(status.priced).toLocaleString('en')+' of '+Number(status.total).toLocaleString('en')+' recipes priced');
       } else notes.push('Waiting for this house’s first auction snapshot.');
       $('addon-snapshot').textContent = notes.join(' · ');
