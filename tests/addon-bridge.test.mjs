@@ -20,7 +20,7 @@ async function fixture(t) {
   const addonDir = join(temp,'source'), userData = join(temp,'settings'), root = join(temp,'World of Warcraft','_forever_');
   await mkdir(addonDir);
   await mkdir(root,{recursive:true});
-  await Promise.all(Object.entries({'Goblinworks.toc':'## X-Goblinworks-Addon: 1\nSnapshot.lua\nGoblinworks.lua',
+  await Promise.all(Object.entries({'Goblinworks.toc':'## X-Goblinworks-Addon: 1\n## Version: 1.1.0-alpha.3\nSnapshot.lua\nGoblinworks.lua',
     'Goblinworks.lua':'-- client','Snapshot.lua':'-- no data','LICENSE.txt':'MIT License'}).map(([name,data])=>writeFile(join(addonDir,name),data)));
   const records = new Map(), service = {
     async status() { return {markets:[...records.values()].map(({state}) => state)}; },
@@ -108,6 +108,69 @@ test('unavailable installs report problems and do not silently recreate game fil
   assert.ok(state.error);
   await assert.rejects(lstat(initial.folder),{code:'ENOENT'});
   assert.equal((await bridge.disconnect()).error,null);
+});
+
+test('a bundled upgrade retries a disconnected game drive and preserves the linked market and price snapshot',async t=>{
+  const {root,bridge,add,create,addonDir,temp}=await fixture(t);
+  add({...book,region:'NA',house_id:116});
+  const initial=await bridge.connect(root,{region:'NA',houseId:116,basis:'ask',overheads:{'Cooking:73':16}});
+  assert.equal(initial.addonVersion,'1.1.0-alpha.3');
+  const {folder}=initial;
+  const snapshot=await readFile(join(folder,'Snapshot.lua'));
+  const modified=(await lstat(join(folder,'Snapshot.lua'))).mtimeMs;
+  await writeFile(join(folder,'MyNotes.lua'),'my recipe notes');
+  await bridge.stop();
+  const newToc=(await readFile(join(addonDir,'Goblinworks.toc'),'utf8')).replace('alpha.3','alpha.4');
+  await writeFile(join(addonDir,'Goblinworks.toc'),newToc);
+  await writeFile(join(addonDir,'Goblinworks.lua'),'-- updated addon');
+  const offline=join(temp,'temporarily-offline');
+  await rename(root,offline);
+  const upgraded=create();
+  t.after(()=>upgraded.stop());
+  t.mock.timers.enable({apis:['setTimeout']});
+  const delayed=await upgraded.start();
+  assert.equal(delayed.connected,true);
+  assert.ok(delayed.error);
+  assert.equal(delayed.addonVersion,null);
+  await rename(offline,root);
+  t.mock.timers.tick(60_000);
+  const ready=await upgraded.status();
+  assert.equal(ready.error,null);
+  assert.deepEqual([ready.folder,ready.region,ready.houseId,ready.basis,ready.addonVersion],
+    [folder,'NA',116,'ask','1.1.0-alpha.4']);
+  assert.equal(await readFile(join(folder,'Goblinworks.lua'),'utf8'),'-- updated addon');
+  assert.equal(await readFile(join(folder,'Goblinworks.toc'),'utf8'),newToc);
+  assert.equal(await readFile(join(folder,'MyNotes.lua'),'utf8'),'my recipe notes');
+  assert.deepEqual(await readFile(join(folder,'Snapshot.lua')),snapshot);
+  assert.equal((await lstat(join(folder,'Snapshot.lua'))).mtimeMs,modified);
+  assert.ok((await readdir(folder)).every(name=>!name.startsWith('.goblinworks-')));
+  await upgraded.disconnect();
+  await upgraded.stop();
+  await writeFile(join(addonDir,'Goblinworks.lua'),'-- another release');
+  const disconnected=create();t.after(()=>disconnected.stop());
+  assert.equal((await disconnected.start()).connected,false);
+  assert.equal(await readFile(join(folder,'Goblinworks.lua'),'utf8'),'-- updated addon');
+});
+
+test('a failed addon code check leaves the previous code, manifest and prices usable until retry',async t=>{
+  const {bridge,root,add,create,addonDir}=await fixture(t);
+  add(book);
+  const {folder}=await bridge.connect(root);
+  await bridge.stop();
+  const names=['Goblinworks.lua','Goblinworks.toc','Snapshot.lua'];
+  const existing=await Promise.all(names.map(name=>readFile(join(folder,name),'utf8')));
+  await writeFile(join(addonDir,names[0]),'-- new version');
+  await writeFile(join(addonDir,names[1]),existing[1].replace('alpha.3','alpha.4'));
+  // An ordinary file must never be replaced through a directory or link.
+  await rename(join(folder,'LICENSE.txt'),join(folder,'original-license'));
+  await mkdir(join(folder,'LICENSE.txt'));
+  const upgraded=create();t.after(()=>upgraded.stop());
+  assert.match((await upgraded.start()).error,/ordinary addon file/);
+  assert.deepEqual(await Promise.all(names.map(name=>readFile(join(folder,name),'utf8'))),existing);
+  await rm(join(folder,'LICENSE.txt'),{recursive:true});
+  await rename(join(folder,'original-license'),join(folder,'LICENSE.txt'));
+  assert.equal((await upgraded.sync()).addonVersion,'1.1.0-alpha.4');
+  assert.equal(await readFile(join(folder,'Goblinworks.lua'),'utf8'),'-- new version');
 });
 
 test('addon files and game subdirectories cannot redirect exports outside the selected location',async t=>{

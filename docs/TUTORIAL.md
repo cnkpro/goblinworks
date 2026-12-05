@@ -64,6 +64,12 @@ When the feeds disagree, Goblinworks checks the delayed houses about every five 
 
 ## Manage the addon connection
 
+**Keep the software current.** Starting with version 1.1.0-alpha.4, Goblinworks checks GitHub when opened and every hour while running. Open **Help → Software updates…** to see your version and check immediately. When a download is ready, keep working until you quit, or click **Restart and update**. If you enabled background updates, select **Quit Goblinworks** in the Market menu or tray to fully exit.
+
+When the new app opens, it updates the addon in your connected game folder and keeps your selected market. If the game drive is disconnected, reconnect it and leave Goblinworks running. Open **WoW addon** to see the installed addon version. If you are logged into WoW, type `/reload` to load updated Lua code. Restart WoW if a release adds new addon files.
+
+**Coming from an earlier version.** Quit the old app and install this release once. Install the Mac app in an Applications folder you can write to, or extract the full Windows folder into a permanent location you own. Open the new app to resume your saved plan and addon connection.
+
 **Compare a tooltip with the app.** In the explorer, choose the same region, house, and sale estimate as your addon, then set **Crafts per batch** to 1. A tooltip quote includes the craft’s whole output and your **Extra cost per craft**. Browsing other houses in the explorer leaves your addon market selected.
 
 **Disconnect.** Under **WoW addon**, choose **Disconnect** to stop exporting. The last export stays in your game folder. You can disable Goblinworks in the game’s AddOns list.

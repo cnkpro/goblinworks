@@ -34,6 +34,12 @@ At first launch Goblinworks downloads the current feeds. While it runs, it check
 
 Minimize the app to keep updating. For hands-off use, open the **Market** menu and select **Keep updating when window closes** and, optionally, **Open at login**. Fully quitting the app or turning the computer off pauses checks. On restart or wake, overdue checks resume. **Data updates → Refresh prices now** requests a scan at any time.
 
+## Automatic app and addon updates
+
+Starting with **1.1.0-alpha.4**, the installed app checks GitHub at startup and hourly while running. It downloads the correct package for your computer and verifies its SHA-256 checksum. A ready update installs on your next full quit, or you can select **Restart and update**. When the updated app opens, it updates the addon in your connected WoW Forever folder. If WoW is already open, type `/reload` in game. Favorites, plans, and the selected addon market live in your profile.
+
+If you have alpha.3 or earlier, quit Goblinworks and replace it once with the current download. On Windows, keep the full extracted folder together. Choose a location you can write to on either platform. **Help → Software updates…** shows the installed version, checks for a fix on demand, and reports download or installation problems. Alpha users receive newer prereleases and stable releases. Stable versions receive stable releases.
+
 ## Run from source
 
 Use Node.js 24 and npm. From a terminal:
@@ -57,7 +63,7 @@ npm run package -- darwin arm64
 npm run smoke -- darwin arm64
 ```
 
-Use `darwin x64` for Intel macOS and `win32 x64` for Windows. The GitHub release workflow builds and smoke-tests the three platform bundles and attaches them with `SHA256SUMS.txt` to a matching version tag such as `v1.1.0-alpha.3`. To upgrade, quit Goblinworks and replace the old application with the new release. Your profile is stored separately from the executable.
+Use `darwin x64` for Intel macOS and `win32 x64` for Windows. The GitHub release workflow builds each platform bundle, tests installation into a disposable copy, and publishes the three ZIPs and `SHA256SUMS.txt` on a matching version tag such as `v1.1.0-alpha.4`. The app updater reads these assets directly from the public GitHub release.
 
 ## License
 

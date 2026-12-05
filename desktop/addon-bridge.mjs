@@ -7,7 +7,8 @@ import {HOUSES} from './markets/feeds.mjs';
 const addonName = 'Goblinworks';
 const manifest = 'Goblinworks.toc';
 const snapshotFile = 'Snapshot.lua';
-const managed = [manifest, 'Goblinworks.lua', snapshotFile, 'LICENSE.txt'];
+// Publish the manifest/version last, once all the files WoW loads are in place.
+const managed = ['Goblinworks.lua', snapshotFile, 'LICENSE.txt', manifest];
 const marker = /^##\s*X-Goblinworks-Addon:\s*1\s*$/im;
 const digest = data => createHash('sha256').update(data).digest('hex');
 const defaults = {region:'EU', houseId:110, basis:'recent', overheads:{}};
@@ -71,7 +72,9 @@ async function assertOurs(target) {
 
 async function installCode(source, target, allowNew) {
   const files = await Promise.all(managed.map(async name => [name, await readFile(join(source, name))]));
-  if (!marker.test(files[0][1].toString('utf8'))) throw new Error('The bundled WoW addon has an invalid manifest.');
+  const toc = files.find(([name]) => name === manifest)[1].toString('utf8');
+  if (!marker.test(toc)) throw new Error('The bundled WoW addon has an invalid manifest.');
+  const version = /^##[ \t]*Version:[ \t]*([^\r\n]+)/im.exec(toc)?.[1].trim() || null;
   if (!await inspect(target)) {
     if (!allowNew) throw new Error('The linked Goblinworks addon is missing. Connect its game folder again.');
     const staging = await mkdtemp(join(dirname(target), '.goblinworks-install-'));
@@ -79,17 +82,42 @@ async function installCode(source, target, allowNew) {
       for (const [name, data] of files) await writeFile(join(staging,name), data, {flag:'wx'});
       await rename(staging, target);
     } finally { await rm(staging, {recursive:true, force:true}); }
-    return;
+    return version;
   }
   await assertOurs(target);
   // Preflight every managed file before changing any. Leave unknown files and previously
   // exported prices in place during desktop upgrades.
-  const stats = await Promise.all(files.map(([name]) => managedFile(join(target,name))));
-  for (const [i, [name, data]] of files.entries()) {
-    if (name === snapshotFile && stats[i]) continue;
+  const changes = [];
+  for (const [name, data] of files) {
     const dest = join(target, name);
-    if (!stats[i] || !(await readFile(dest)).equals(data)) await replaceFile(dest, data);
+    const stat = await managedFile(dest);
+    if (name === snapshotFile && stat) continue;
+    const previous = stat ? await readFile(dest) : null;
+    if (!previous?.equals(data)) changes.push({name, dest, data, previous});
   }
+  if (!changes.length) return version;
+  const staging = await mkdtemp(join(target, '.goblinworks-update-'));
+  const replaced = [];
+  try {
+    for (const {name, data, previous} of changes) {
+      await writeFile(join(staging,name), data, {flag:'wx',flush:true});
+      if (previous) await writeFile(join(staging,name+'.old'), previous, {flag:'wx',flush:true});
+    }
+    for (const change of changes) {
+      await rename(join(staging,change.name), change.dest);
+      replaced.push(change);
+    }
+  } catch (error) {
+    // On Windows a running game or addon manager may briefly lock one of the files.
+    // Restore every file already switched and let the next check retry the full bundle.
+    const restored = await Promise.allSettled(replaced.map(({name,dest,previous}) =>
+      previous ? rename(join(staging,name+'.old'),dest) : rm(dest,{force:true})));
+    if (restored.some(result => result.status === 'rejected')) {
+      throw new Error('Some addon files are busy. Goblinworks will retry the update.');
+    }
+    throw error;
+  } finally { await rm(staging,{recursive:true,force:true}); }
+  return version;
 }
 
 function normalizeSettings(previous, change, ids) {
@@ -158,6 +186,7 @@ export function createAddonBridge({userData, addonDir, catalog, recipeItems = {}
   const ids = new Set(catalog.recipes.map(r => r.id));
   let config = {...defaults, folder:null}, info = empty(), issue = null, loaded = false, closed = false;
   let previousKey = null, previousSize = -1, previousMtime = -1, queue = Promise.resolve();
+  let codeFolder = null, addonVersion = null, retryTimer;
   function enqueue(task) {
     const operation = queue.then(task);
     queue = operation.catch(() => {});
@@ -165,7 +194,7 @@ export function createAddonBridge({userData, addonDir, catalog, recipeItems = {}
   }
   function status() {
     return {connected:!!config.folder, folder:config.folder, region:config.region,
-      houseId:config.houseId, basis:config.basis, ...info, error:issue};
+      houseId:config.houseId, basis:config.basis, addonVersion, ...info, error:issue};
   }
   async function load() {
     if (loaded) return;
@@ -191,9 +220,30 @@ export function createAddonBridge({userData, addonDir, catalog, recipeItems = {}
     await assertOurs(target);
     return target;
   }
-  async function exportPrices() {
+  async function syncConnected() {
     if (!config.folder) return status();
-    const target = await validTarget(config.folder);
+    try {
+      const target = await validTarget(config.folder);
+      if (codeFolder !== target) {
+        addonVersion = await installCode(addonDir,target,false);
+        codeFolder = target;
+      }
+      const result = await exportPrices(target);
+      clearTimeout(retryTimer); retryTimer = undefined;
+      return result;
+    } catch (error) {
+      codeFolder = null;
+      if (!closed && !retryTimer) {
+        retryTimer = setTimeout(() => {
+          retryTimer = undefined;
+          handle(syncConnected,false);
+        },60_000);
+        retryTimer.unref?.();
+      }
+      throw error;
+    }
+  }
+  async function exportPrices(target) {
     const file = join(target, snapshotFile);
     const stat = await managedFile(file);
     const [all, book] = await Promise.all([service.status(), service.getMarket(config.region,config.houseId)]);
@@ -223,21 +273,16 @@ export function createAddonBridge({userData, addonDir, catalog, recipeItems = {}
     });
   }
   return {
-    start:() => handle(async () => {
-      if (config.folder) {
-        await installCode(addonDir, await validTarget(config.folder), false);
-        return exportPrices();
-      }
-      return status();
-    }, false),
+    start:() => handle(syncConnected, false),
     status:() => enqueue(async () => { await load(); return status(); }),
     connect:(folder, settings = {}) => handle(async () => {
       const next = normalizeSettings(config, settings, ids);
       const target = await installLocation(folder, true);
-      await installCode(addonDir,target,true);
+      const version = await installCode(addonDir,target,true);
       await save({...next,folder:target});
+      codeFolder = target; addonVersion = version;
       previousKey = null; info = empty();
-      return exportPrices();
+      return syncConnected();
     }),
     configure:(settings) => handle(async () => {
       const next = normalizeSettings(config, settings, ids);
@@ -245,14 +290,15 @@ export function createAddonBridge({userData, addonDir, catalog, recipeItems = {}
       await save(next);
       if (selectionChanged) info = empty();
       if (!config.folder) { issue = null; return status(); }
-      return exportPrices();
+      return syncConnected();
     }),
-    sync:() => handle(exportPrices, false),
+    sync:() => handle(syncConnected, false),
     disconnect:() => handle(async () => {
       await save({...config,folder:null});
+      codeFolder = null; addonVersion = null; clearTimeout(retryTimer); retryTimer = undefined;
       previousKey = null; info = empty(); issue = null;
       return status();
     }),
-    async stop() { closed = true; await queue; }
+    async stop() { closed = true; clearTimeout(retryTimer); await queue; }
   };
 }

@@ -1,6 +1,7 @@
 // Runs in the packaged binary on each release platform with a disposable profile.
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
+import {app} from 'electron';
 import {join} from 'node:path';
 
 export async function verifyWindow(window, home) {
@@ -26,6 +27,11 @@ export async function verifyWindow(window, home) {
   assert.ok(verify.recipeCount > 0);
   assert.equal(verify.priceEngine, 'function');
   assert.ok(verify.fonts && verify.rendererReady && verify.sandboxed, JSON.stringify(verify));
+
+  const expectedVersion = JSON.parse(await readFile(join(app.getAppPath(),'package.json'),'utf8')).version;
+  const updates = await webContents.executeJavaScript("(async()=>{document.getElementById('updates').click(); const status=await (await fetch('/api/software/status')).json();document.getElementById('close-method').click();return status;})()");
+  assert.equal(updates.currentVersion, expectedVersion);
+  assert.equal(updates.phase, 'unavailable'); // Smoke runs never contact GitHub.
 
   // The smoke process supplies a disposable _forever_/Interface/AddOns chooser.
   const connection = await webContents.executeJavaScript(`(async () => {

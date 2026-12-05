@@ -27,11 +27,12 @@ export function setupAddon({houses, currentMarket, overheads}) {
     $('addon-disconnect').hidden = !connected;
     $('addon-status').hidden = !connected;
     $('addon-instruction').textContent = connected
-      ? 'After installing, restart WoW and enable Goblinworks in AddOns. For later price updates, enter /reload in game.'
+      ? 'Goblinworks updates the connected addon when a new app version opens. Restart WoW after an addon update. Use /reload for new prices.'
       : 'Select your game’s _forever_ folder or its Interface/AddOns folder to install the addon.';
     $('addon-feedback').textContent = feedback;
     if (connected) {
       $('addon-location').textContent = status.folder;
+      $('addon-version').textContent = status.addonVersion ? 'Goblinworks '+status.addonVersion : 'Waiting to verify the installed version';
       $('addon-market').textContent = [status.region, marketName(houses,status.houseId),
         status.basis === 'ask' ? 'Current ask' : 'Recent sales'].join(' · ');
       const timestamp = Date.parse(status.snapshotTime);

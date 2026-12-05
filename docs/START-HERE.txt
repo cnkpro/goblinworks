@@ -16,4 +16,7 @@ This download contains the desktop app and its matching WoW addon.
    When prices change, type /reload in game to read the latest numbers.
 
 Keep the desktop app running for automatic price updates.
+Goblinworks also checks GitHub for app fixes. When one is ready, quit
+normally or choose Restart and update. The new app updates your connected
+WoW addon when it opens. If WoW is running, type /reload in game.
 For the full walkthrough, open Help → Getting started in Goblinworks.

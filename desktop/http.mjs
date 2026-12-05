@@ -41,7 +41,7 @@ export function isSourceLink(value) {
   try { return sourceLinks.has(new URL(value).href); } catch { return false; }
 }
 
-export function createAppHandler({publicDir, service, addon, chooseAddonFolder, depthReader = createDepthReader()}) {
+export function createAppHandler({publicDir, service, addon, chooseAddonFolder, software, restartForUpdate, depthReader = createDepthReader()}) {
   const root = resolve(publicDir);
   return async request => {
     const url = appAddress(request.url);
@@ -50,6 +50,20 @@ export function createAppHandler({publicDir, service, addon, chooseAddonFolder, 
       new Response(head ? null : body, {status, headers:{...hardening, 'Content-Type':type, 'Cache-Control':'no-store'}});
     const json = (object, status) => response(JSON.stringify(object), status, media['.json']);
     if (!url) return response('Unknown application origin.', 403);
+    if (url.pathname.startsWith('/api/software/')) {
+      if (!software) return json({error:'Software updates unavailable.'}, 503);
+      if (url.pathname === '/api/software/status' && (request.method === 'GET' || head)) return json(software.status());
+      const action = url.pathname.slice('/api/software/'.length);
+      if (!['check','restart'].includes(action)) return response('Unknown update action.', 404);
+      if (request.method !== 'POST') return response('Method not supported.', 405);
+      if ((request.headers.get('Origin') && request.headers.get('Origin') !== 'app://goblinworks') ||
+          request.headers.get('Sec-Fetch-Site') === 'cross-site' || request.headers.get('Content-Type') !== 'application/json') {
+        return response('Application request required.', 403);
+      }
+      if (action === 'restart' && !restartForUpdate()) return json({error:'No update is ready.'}, 409);
+      if (action === 'check') void software.check();
+      return json(software.status(), 202);
+    }
     if (url.pathname.startsWith('/api/addon/')) {
       const action = url.pathname.slice('/api/addon/'.length);
       if (!addon) return json({error:'Addon connection unavailable.'}, 503);

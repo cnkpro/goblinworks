@@ -22,6 +22,7 @@
 <div class="snapshot"><i data-icon="clock"></i><span id="snapshot">Loading market snapshot…</span><span id="refresh-mode"></span></div>
 </div></section>
 <div id="alert" role="status" hidden></div>
+<div class="report-notice" id="software-notice" role="status" hidden><span id="software-notice-text"></span><button type="button" class="subtle-btn" id="software-restart-banner">Restart and update</button></div>
 <div class="report-notice" id="report-notice" role="status" hidden><span id="report-message"></span><button type="button" class="subtle-btn" id="resume-updates" hidden>Return to live markets</button></div>
 <section class="stats" aria-label="Selected market statistics">
 <div class="stat"><div class="stat-icon amber"><i data-icon="book"></i></div><div><div class="stat-label">Recipes in scope</div><strong id="stat-recipes">—</strong></div></div>
@@ -64,10 +65,14 @@
 <p class="addon-instruction" id="addon-instruction">Select your game’s <code>_forever_</code> folder or its <code>Interface/AddOns</code> folder to install the addon.</p>
 <div class="addon-actions"><button class="subtle-btn" id="addon-primary" disabled>Install and connect…</button><button class="text-btn" id="addon-folder" hidden>Change folder…</button><button class="text-btn" id="addon-disconnect" hidden>Disconnect</button></div>
 <p id="addon-feedback" role="status"></p><p id="addon-error" role="alert" hidden></p>
-<dl id="addon-status" hidden><dt>Connected folder</dt><dd id="addon-location"></dd><dt>Exported market</dt><dd id="addon-market"></dd><dt>Price snapshot</dt><dd id="addon-snapshot"></dd></dl>
+<dl id="addon-status" hidden><dt>Connected folder</dt><dd id="addon-location"></dd><dt>Installed addon</dt><dd id="addon-version"></dd><dt>Exported market</dt><dd id="addon-market"></dd><dt>Price snapshot</dt><dd id="addon-snapshot"></dd></dl>
 </div></dialog>
 <dialog id="method-dialog" aria-labelledby="method-title"><div class="method-body"><button id="close-method" class="dialog-close" aria-label="Close data and calculations"><i data-icon="close"></i></button>
 <h2 id="method-title">Data &amp; calculations</h2>
+<section aria-labelledby="software-heading"><h3 id="software-heading" tabindex="-1">App &amp; addon updates</h3>
+<p id="software-state" role="status">Reading software update status…</p>
+<button id="software-check" type="button" class="subtle-btn" disabled>Check for updates</button>
+<button id="software-restart" type="button" class="subtle-btn" hidden>Restart and update</button></section>
 <p id="source-current"></p>
 <h3>Market updates</h3><p>Goblinworks checks all 24 auction houses hourly while the app runs. Delayed houses retry about every five minutes. Each house updates when its price and sales timestamps agree. A limited-depth preview uses only quantities confirmed by the sales provider.</p><p id="last-check" aria-live="polite"></p><button class="subtle-btn" id="refresh-prices" type="button">Refresh prices now</button><span id="refresh-feedback" role="status"></span>
 <h3>How profit is calculated</h3><p>Net profit is the sale value of the full batch, minus the auction fee, ingredient purchases and any extra crafting cost. The report assumes the batch sells in one posting.</p>
@@ -78,4 +83,5 @@
 <h3>Export or inspect a CSV</h3><p>Export the filtered market results, or open a previous cooking scanner report for comparison. Favorites and production plans are saved on this computer.</p><div class="links"><a id="download-report" download="goblinworks-recipes.csv" href="#">Export filtered results</a><button class="text-btn" id="import"><i data-icon="upload"></i>Open cooking CSV</button><input id="upload" type="file" accept=".csv,text/csv" hidden><a download href="assets/cooking_profit.py">Cooking scanner</a></div>
 </div></dialog>
 <script type="module" src="app.js"></script>
+<script type="module" src="software.js"></script>
 </body></html>

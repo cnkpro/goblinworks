@@ -107,3 +107,24 @@ test('addon cost changes use only the persisted market and do not write when dis
   connected=false;await send();
   assert.deepEqual(calls,[{overheads:{'Cooking:11':12}}]);
 });
+
+test('software controls report state and hand off only local update actions', async()=>{
+  let checks=0, restarts=0, phase='idle';
+  const software={status:()=>({phase}),check:()=>{checks++;}};
+  const handle=createAppHandler({publicDir,service:{},software,restartForUpdate:()=>{
+    if(phase!=='ready')return false;
+    restarts++;return true;
+  }});
+  const get=route=>handle(new Request(home+'api/software/'+route));
+  const post=(route,headers={'Content-Type':'application/json'})=>handle(
+    new Request(home+'api/software/'+route,{method:'POST',headers,body:'{}'}));
+  assert.deepEqual(await (await get('status')).json(),{phase:'idle'});
+  assert.equal((await get('restart')).status,405);
+  assert.equal((await post('check',{'Content-Type':'text/plain'})).status,403);
+  assert.equal((await post('restart',{'Content-Type':'application/json',Origin:'https://example.org'})).status,403);
+  assert.equal((await post('check')).status,202);
+  assert.equal(checks,1);
+  assert.equal((await post('restart')).status,409);
+  phase='ready';
+  assert.equal((await post('restart')).status,202);assert.equal(restarts,1);
+});

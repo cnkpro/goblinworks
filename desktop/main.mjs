@@ -4,6 +4,9 @@ import {tmpdir} from 'node:os';
 import {join, relative, resolve, sep} from 'node:path';
 import {createAddonBridge} from './addon-bridge.mjs';
 import {createMarketService} from './markets/index.mjs';
+import {createSoftwareUpdates} from './software-updates.mjs';
+import {createUpdateSource} from './update-source.mjs';
+import {createUpdateInstaller} from './update-install.mjs';
 import {createAppHandler, home, isDocument, isSourceLink} from './http.mjs';
 
 const smoke = process.argv.includes('--smoke-test');
@@ -20,6 +23,7 @@ protocol.registerSchemesAsPrivileged([{
 }]);
 
 let mainWindow, tray, service, addon, choosingFolder = false, quitting = false, keepUpdating = false;
+let software, relaunchAfterUpdate = false, shutdownComplete = false;
 function showWindow() {
   if (mainWindow && !mainWindow.isDestroyed()) {
     if (mainWindow.isMinimized()) mainWindow.restore();
@@ -28,6 +32,20 @@ function showWindow() {
   }
 }
 function quit() { app.quit(); }
+
+function restartForUpdate() {
+  if (quitting || software?.status().phase !== 'ready') return false;
+  relaunchAfterUpdate = true;
+  setImmediate(quit);
+  return true;
+}
+
+async function showSoftwareUpdates() {
+  showWindow();
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (mainWindow.webContents.getURL() !== home) await mainWindow.loadURL(home);
+  await mainWindow.webContents.executeJavaScript("document.getElementById('updates').click(); document.getElementById('software-heading').focus()");
+}
 
 function setBackground(enabled) {
   try {
@@ -99,7 +117,10 @@ function updateMenus() {
     ]},
     {role:'editMenu'},
     {label:'View', submenu:[{role:'resetZoom'}, {role:'zoomIn'}, {role:'zoomOut'}, {type:'separator'}, {role:'togglefullscreen'}]},
-    {label:'Help', submenu:[{label:'Getting started', click:()=>mainWindow?.loadURL(home + 'tutorial.html')}]},
+    {label:'Help', submenu:[
+      {label:'Software updates…', click:()=>showSoftwareUpdates().catch(error=>console.warn('Could not open updates:',error.message))},
+      {label:'Getting started', click:()=>mainWindow?.loadURL(home + 'tutorial.html')},
+    ]},
   );
   Menu.setApplicationMenu(Menu.buildFromTemplate(menu));
 }
@@ -124,6 +145,12 @@ async function chooseAddonFolder() {
 }
 
 async function start() {
+  const enableSoftwareUpdates = app.isPackaged && !smoke && ['darwin','win32'].includes(process.platform);
+  const installer = enableSoftwareUpdates ? createUpdateInstaller({userData}) : null;
+  if (installer && await installer.deferLaunchDuringInstall()) {
+    app.exit(0);
+    return;
+  }
   const publicDir = join(app.getAppPath(), 'public');
   const catalog = JSON.parse(readFileSync(join(publicDir, 'assets', 'catalog.json'), 'utf8'));
   const recipeItems = JSON.parse(readFileSync(join(publicDir, 'assets', 'recipe-items.json'), 'utf8'));
@@ -136,7 +163,10 @@ async function start() {
   try { keepUpdating = JSON.parse(readFileSync(preferences, 'utf8')).keepUpdating === true; }
   catch (error) { if (error.code !== 'ENOENT') console.warn('Desktop preferences could not be read.'); }
 
-  protocol.handle('app', createAppHandler({publicDir, service, addon, chooseAddonFolder}));
+  software = createSoftwareUpdates({version:app.getVersion(), enabled:enableSoftwareUpdates,
+    source:enableSoftwareUpdates ? createUpdateSource() : null, installer,
+    cacheDir:join(userData,'software-updates','downloads')});
+  protocol.handle('app', createAppHandler({publicDir, service, addon, chooseAddonFolder, software, restartForUpdate}));
   const localSession = session.defaultSession;
   localSession.setPermissionRequestHandler((webContents, permission, callback) => {
     callback(permission === 'clipboard-sanitized-write' && isDocument(webContents.getURL()));
@@ -165,8 +195,10 @@ async function start() {
   mainWindow.once('ready-to-show', () => { if (!smoke) showWindow(); });
   if (!smoke) {
     Promise.resolve(service.start()).catch(error=>console.error('Automatic update failed:', error.message));
+    software.start().catch(error=>console.warn('Software update check:', error.message));
     powerMonitor.on('resume', () => {
       Promise.resolve(service.checkDue()).catch(error=>console.error('Unable to check after wake:', error.message));
+      software.checkDue().catch(error=>console.warn('Software update check:', error.message));
     });
   }
   await mainWindow.loadURL(home);
@@ -190,12 +222,17 @@ if (!app.requestSingleInstanceLock()) {
   app.on('second-instance', showWindow);
   app.on('activate', showWindow);
   app.on('before-quit', event => {
+    if (shutdownComplete || !service) return;
+    event.preventDefault();
     if (quitting) return;
     quitting = true;
-    if (!service) return;
-    event.preventDefault();
-    Promise.resolve().then(async()=>{ await service.stop(); await addon?.stop(); }).catch(error=>console.warn('Update shutdown:', error.message))
-      .finally(()=>app.quit());
+    Promise.allSettled([
+      Promise.resolve().then(async()=>{ try { await service.stop(); } finally { await addon?.stop(); } }),
+      Promise.resolve().then(()=>software?.stop({relaunch:relaunchAfterUpdate})),
+    ]).then(([market, update])=>{
+      if (market.status === 'rejected') console.warn('Market shutdown:', market.reason.message);
+      if (update.status === 'rejected') dialog.showErrorBox('Goblinworks update was postponed', update.reason.message);
+    }).finally(()=>{ shutdownComplete = true; app.quit(); });
   });
   app.on('window-all-closed', quit);
   app.on('quit', () => {

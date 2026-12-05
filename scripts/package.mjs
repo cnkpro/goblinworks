@@ -111,6 +111,12 @@ async function build() {
       for (const notice of ['LICENSE', 'LICENSES.chromium.html']) {
         await cp(path.join(packed, notice), path.join(bundle, 'Contents', 'Resources', notice));
       }
+      const helperDir = path.join(bundle, 'Contents', 'Helpers');
+      await mkdir(helperDir, {recursive:true});
+      const swap = path.join(helperDir, 'GoblinworksSwap');
+      run('/usr/bin/clang', ['-Os','-arch',arch === 'x64' ? 'x86_64' : 'arm64',
+        '-mmacosx-version-min=12.0',path.join(root, 'desktop','update-helpers','swap-mac.c'),'-o',swap]);
+      run('/usr/bin/codesign', ['--force', '--sign', '-', swap]);
       run('/usr/bin/xattr', ['-cr', bundle]);
       run('/usr/bin/codesign', ['--force', '--deep', '--sign', '-', bundle]);
       run('/usr/bin/codesign', ['--verify', '--deep', '--strict', bundle]);
