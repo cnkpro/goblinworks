@@ -4,6 +4,8 @@ Goblinworks shows the estimated auction profit of a recipe right in **WoW Foreve
 
 **[Download Goblinworks for Mac or Windows](https://cnkpro.github.io/goblinworks/)**
 
+The current alpha bundles the desktop app and WoW addon in one download. Install it once to receive future fixes from GitHub. If you already use version 1.0.0 or alpha.1–alpha.3, quit the old app and replace it once to enable automatic updates. [Latest release notes and checksums](https://github.com/cnkpro/goblinworks/releases/latest)
+
 ## Get your first in-game estimate
 
 1. **Download and open the app.** Choose your computer on the download page. On macOS 13 or later, unzip the download, move **Goblinworks.app** to **Applications**, and open it. On Windows x64, choose **Extract All**, move the entire **Goblinworks** folder to a permanent location, and open **Goblinworks.exe**. If you’re unsure which Mac download to pick, **Apple menu → About This Mac** shows your chip or Intel processor.
