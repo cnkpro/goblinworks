@@ -9,7 +9,11 @@ using System.Threading;
 
 internal static class InstallWindows {
     static string Setting(string name) { return Environment.GetEnvironmentVariable("GOBLIN_UPDATE_" + name); }
-    static readonly string Stage = Setting("STAGE"), Target = Setting("TARGET"), ErrorFile = Setting("ERROR");
+    // Normalize both sides of path comparisons. Windows TEMP can contain a
+    // short 8.3 profile component even when enumeration returns its long name.
+    static readonly string Stage = Path.GetFullPath(Setting("STAGE"));
+    static readonly string Target = Path.GetFullPath(Setting("TARGET"));
+    static readonly string ErrorFile = Path.GetFullPath(Setting("ERROR"));
     static readonly string Source = Path.Combine(Stage,"package","Goblinworks");
     static readonly string Backup = Path.Combine(Stage,"previous"), Record = Path.Combine(Stage,"files.txt");
     static readonly string Handoff = Path.Combine(Stage,"handed-off");
@@ -30,7 +34,7 @@ internal static class InstallWindows {
         foreach (string entry in Directory.EnumerateFileSystemEntries(dir)) {
             var attributes = File.GetAttributes(entry);
             if ((attributes & FileAttributes.ReparsePoint) != 0) throw new IOException("Unexpected link in the update.");
-            if ((attributes & FileAttributes.Directory) == 0) yield return entry.Substring(Source.Length+1);
+            if ((attributes & FileAttributes.Directory) == 0) yield return Path.GetFullPath(entry).Substring(Source.Length+1);
             else foreach (string child in PackageFiles(entry)) yield return child;
         }
     }

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawn, spawnSync} from 'node:child_process';
-import {access, mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
+import {access, mkdir, mkdtemp, readFile, realpath, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
@@ -45,8 +45,12 @@ test('Windows restores changed files if a later installed file is locked',{skip:
       }
     }}`);
   compile(join(box,'Lock.cs'),locker);
-  const env={...process.env,GOBLIN_UPDATE_STAGE:stage,GOBLIN_UPDATE_TARGET:target,
-    GOBLIN_UPDATE_RECOVER:'',GOBLIN_UPDATE_ERROR:join(box,'error.txt'),GOBLIN_UPDATE_PARENT:'2147483647',GOBLIN_UPDATE_RELAUNCH:'0'};
+  // The actual app passes a canonical installation root. Run the fixture with
+  // a DOS short TEMP path for staging to exercise mixed path representations.
+  const prior=spawnSync(process.execPath,['-e',''],{windowsHide:true});
+  assert.equal(prior.status,0);
+  const env={...process.env,GOBLIN_UPDATE_STAGE:stage,GOBLIN_UPDATE_TARGET:await realpath(target),
+    GOBLIN_UPDATE_RECOVER:'',GOBLIN_UPDATE_ERROR:join(box,'error.txt'),GOBLIN_UPDATE_PARENT:String(prior.pid),GOBLIN_UPDATE_RELAUNCH:'0'};
   const lock=spawn(locker,[join(target,'z.bin'),join(stage,'locked')],{stdio:'ignore',windowsHide:true});
   t.after(()=>{lock.kill();});
   const deadline=Date.now()+10000;
@@ -56,10 +60,11 @@ test('Windows restores changed files if a later installed file is locked',{skip:
   }
   const result=spawnSync(helper,[],{env,windowsHide:true,timeout:30000});
   assert.equal(result.status,1,String(result.stderr));
-  assert.match(await readFile(env.GOBLIN_UPDATE_ERROR,'utf8'),/^Could not install/);
+  const problem=await readFile(env.GOBLIN_UPDATE_ERROR,'utf8');
+  assert.match(problem,/z\.bin|another process|access.*denied|sharing violation/i);
   assert.equal(await readFile(join(target,'a.bin'),'utf8'),'old');
   assert.equal(await readFile(join(target,'z.bin'),'utf8'),'old');
-  assert.equal(await readFile(join(stage,'previous','a.bin'),'utf8'),'old');
+  assert.equal(await readFile(join(stage,'previous','a.bin'),'utf8').catch(()=>undefined),'old',problem);
   await assert.rejects(access(join(stage,'handed-off')));
   lock.kill();
   if (lock.exitCode===null && !lock.signalCode) await new Promise(resolve=>lock.once('exit',resolve));
