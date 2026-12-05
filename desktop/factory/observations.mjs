@@ -1,3 +1,4 @@
+import {observeCooldown} from './cooldown-records.mjs';
 import {createHash,randomUUID} from 'node:crypto';
 import {reservedQuantities} from '../../public/factory/stock.js';
 import {character, normalizeKey, object, oneOf, requireValue, text, whole} from './validation.mjs';
@@ -27,7 +28,7 @@ export function gameObservation(account,guid,row,now) {
   const c={key:hash([account,region,guid]),account,guid,name:text(row.name,'Character name'),realm:text(row.realm,'Realm'),region,
     faction:oneOf(row.faction,['Alliance','Horde'],'character faction'),race:maybeText(row.race,'Race'),className:maybeText(row.className,'Class'),
     level:row.level==null?null:positive(row.level,'Character level',255),goldCopper:row.goldCopper==null?null:whole(row.goldCopper,'Gold'),
-    observedAt:iso(row.observedAt,now), professions:[],inventory:[]};
+    observedAt:iso(row.observedAt,now), professions:[],inventory:[],deviceCooldowns:[]};
   for (const [,p] of entries(row.professions,'Observed professions',40)) {
     object(p,'Observed profession');
     const skill=p.skill==null?null:whole(p.skill,'Skill',10000), maxSkill=p.maxSkill==null?null:whole(p.maxSkill,'Maximum skill',10000);
@@ -38,7 +39,13 @@ export function gameObservation(account,guid,row,now) {
       kind:oneOf(p.kind,['primary','secondary'],'profession type'),skill,maxSkill,specialization:maybeText(p.specialization,'Specialization'),
       observedAt:iso(p.observedAt,now),
       learned:entries(p.learned,'Learned spells',10000).map(([k,v])=>{requireValue(v===true,'Unrecognized learned state.');return spell(k);}),
-      cooldowns:entries(p.cooldowns,'Observed cooldowns',10000).map(([k,v])=>[spell(k),iso(v,now,true)])});
+      cooldowns:entries(p.cooldowns,'Observed cooldowns',10000).map(([k,v])=>{
+        const at=p.cooldownObservedAt?.[k];
+        return [spell(k),iso(v,now,true),at==null?null:iso(at,now)];
+      })});
+  }
+  for(const [toolId,reading] of entries(row.deviceCooldowns,'Device cooldowns',32)) {
+    c.deviceCooldowns.push({toolId:spell(toolId),verifiedAt:iso(reading.observedAt,now),nextAvailableAt:iso(reading.expiresAt,now,true)});
   }
   for(const [location,scope] of entries(row.inventory,'Inventory locations',2)) {
     oneOf(location,['bags','bank'],'observed storage location');object(scope,'Inventory observation');
@@ -68,7 +75,7 @@ export function createObservationIndex(catalog) {
     if(!bySpell.has(r.spell_id))bySpell.set(r.spell_id,[]);
     bySpell.get(r.spell_id).push(r);
   }
-  return {bySpell,bySkill};
+  return {bySpell,bySkill,tools:new Map((catalog.actions??[]).map(r=>[r.tool_item_id,r]))};
 }
 const same = (left,right) => normalizeKey(left)===normalizeKey(right);
 export function findMapped(doc,obs) {
@@ -100,12 +107,23 @@ export function mergeObservation(doc,c,obs,index,stats,now) {
   let changed=false;
   const pins=new Set(c.manualFields);
   if(!c.identityObservedAt || obs.observedAt>c.identityObservedAt) {
-    for(const key of ['level','goldCopper','race','className'])if(obs[key]!=null && !pins.has(key))c[key]=obs[key];
+    for(const key of ['level','race','className'])if(obs[key]!=null && !pins.has(key))c[key]=obs[key];
+    if(obs.goldCopper!=null && !pins.has('goldCopper') && (!c.goldUpdatedAt||obs.observedAt>c.goldUpdatedAt)){
+      c.goldCopper=obs.goldCopper;c.goldUpdatedAt=obs.observedAt;
+    }
     c.identityObservedAt=obs.observedAt;changed=true;
   }
   for(const p of obs.professions) {
     const name=index.bySkill.get(p.skillLine)||p.name;
     c.professionObservedAt??={};
+    const recipe=spellId=>index.bySpell.get(spellId)?.find(r=>same(r.profession,name));
+    for(const [spellId,until,verifiedAt] of p.cooldowns) {
+      const r=recipe(spellId);
+      if(verifiedAt && r?.cooldown_seconds>0 && (!pins.has('cooldowns') ||
+          doc.cooldownRecords.some(row=>row.characterId===c.id && row.recipeId===r.id))) {
+        changed=observeCooldown(doc,c,r,{verifiedAt,nextAvailableAt:until,source:'addon-recipe'})||changed;
+      }
+    }
     if(c.professionObservedAt[name]>=p.observedAt)continue;
     const existing=c.professions.find(v=>same(v.name,name));
     if(!pins.has('professions')) {
@@ -113,24 +131,34 @@ export function mergeObservation(doc,c,obs,index,stats,now) {
       for(const field of ['skill','maxSkill','specialization'])if(p[field]!=null)row[field]=p[field];
       if(existing)c.professions[c.professions.indexOf(existing)]=row;else c.professions.push(row);
     }
-    const recipe=spellId=>index.bySpell.get(spellId)?.find(r=>same(r.profession,name));
     for(const spellId of p.learned) {
       const r=recipe(spellId);if(!r || pins.has('recipes:'+r.id))continue;
       if(c.recipes[r.id]!=='learned'){c.recipes[r.id]='learned';stats.recipesImported++;}
     }
     if(!pins.has('cooldowns')) {
       const groups=new Map();
-      for(const [spellId,until] of p.cooldowns) {
+      for(const [spellId,until,verifiedAt] of p.cooldowns) {
         const r=recipe(spellId);if(!r)continue;
-        c.cooldowns[r.id]=until;
         const id=r.requirements?.cooldown_group;
+        if(verifiedAt && r.cooldown_seconds>0)continue;
+        // An older addon recorded no per-recipe scan time. Seed legacy values
+        // once, and never let this partial observation supersede a dated one.
+        if(doc.cooldownRecords.some(v=>v.characterId===c.id && (v.recipeId===r.id || id!=null && v.groupKey==='group:'+id)))continue;
+        if(c.cooldowns[r.id]==null || c.cooldowns[r.id]<until)c.cooldowns[r.id]=until;
         if(id!=null && (!groups.has(id)||groups.get(id)<until))groups.set(id,until);
       }
-      for(const [id,until] of groups)c.cooldowns['group:'+id]=until;
+      for(const [id,until] of groups)if((c.cooldowns['group:'+id]??'')<until)c.cooldowns['group:'+id]=until;
     }
     c.professionObservedAt[name]=p.observedAt;stats.professionsImported++;changed=true;
   }
+  for(const reading of obs.deviceCooldowns||[]) {
+    const action=index.tools.get(reading.toolId);
+    if(action && (!pins.has('cooldowns') || doc.cooldownRecords.some(r=>r.characterId===c.id && r.recipeId===action.id)))
+      changed=observeCooldown(doc,c,action,{...reading,source:'addon-item'})||changed;
+  }
   for(const scope of obs.inventory) {
+    const confirmedAt=doc.stockConfirmedAt?.[c.id+':'+scope.location];
+    if(confirmedAt && scope.observedAt<=confirmedAt)continue;
     const old=doc.observations.find(s=>s.characterId===c.id && s.location===scope.location);
     const lastCompleteAt=old?.lastCompleteAt??(old?.complete?old.observedAt:null);
     if(scope.complete) {
@@ -153,13 +181,13 @@ export function mergeObservation(doc,c,obs,index,stats,now) {
     const visible=new Map(scope.items.filter(e=>!manual.has(e.itemId)).map(e=>[e.itemId+':'+e.binding,e]));
     const retained=[];
     let conflict=false, count=0;
-    for(const entry of here.filter(e=>e.source==='addon')) {
+    for(const entry of here.filter(e=>e.source!=='manual')) {
       const key=entry.itemId+':'+entry.binding, seen=visible.get(key);
       visible.delete(key);
       const quantity=seen?.quantity||0;
       const held=holds.get(entry.id)||0;
       if(quantity<entry.strategicReserve+held){conflict=true;break;}
-      if(quantity)retained.push({...entry,quantity,updatedAt:scope.observedAt});
+      if(quantity)retained.push({...entry,source:'addon',quantity,updatedAt:scope.observedAt});
       if(quantity!==entry.quantity || seen)count++;
     }
     if(conflict) {
@@ -175,7 +203,7 @@ export function mergeObservation(doc,c,obs,index,stats,now) {
         market,updatedAt:scope.observedAt,source:'addon',acquisitionUnitCopper:null,strategicReserve:0});
       count++;
     }
-    doc.inventory=doc.inventory.filter(e=>!(e.characterId===c.id && e.location===scope.location && e.source==='addon')).concat(retained);
+    doc.inventory=doc.inventory.filter(e=>!(e.characterId===c.id && e.location===scope.location && e.source!=='manual')).concat(retained);
     saveCoverage();stats.inventoryImported+=count;
   }
   if(changed) {

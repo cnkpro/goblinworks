@@ -57,7 +57,8 @@ function extendsKnownLots(item, book) {
 /** Read matching order books for the selected plan's depth-limited inputs. */
 export function createDepthReader({fetchImpl = globalThis.fetch, now = Date.now} = {}) {
   const cache = new Map(), pending = new Map();
-  const verified = new WeakMap();
+  const verified = new WeakMap(), revisions = new Map();
+  let revision=0;
   let queue = Promise.resolve(), backoffUntil = 0;
 
   async function fetchBook(houseKey, id, stamp) {
@@ -105,6 +106,16 @@ export function createDepthReader({fetchImpl = globalThis.fetch, now = Date.now}
   }
 
   return {
+    // A renderer in a different window can refresh its copy when another page
+    // verifies extra depth without a new hourly source snapshot.
+    statusWithDepth(status) {
+      if(!revisions.size)return status;
+      return {...status,markets:status.markets.map(state=>{
+        const current=revisions.get(state.region+':'+state.house_id);
+        return current&&current.snapshot===state.snapshot_utc&&current.limited===state.limited_depth?
+          {...state,depth_revision:current.revision}:state;
+      })};
+    },
     // Only reuse supplements verified for this exact in-memory published snapshot.
     withCachedDepth(baseMarket) {
       const extension=verified.get(baseMarket);
@@ -131,11 +142,14 @@ export function createDepthReader({fetchImpl = globalThis.fetch, now = Date.now}
       }));
       if (Object.keys(items).length) {
         const extension=verified.get(baseMarket)??new Map();
+        let changed=false;
         for (const [id,item] of Object.entries(items)) {
+          if(!extension.has(id))changed=true;
           extension.delete(id); extension.set(id,item);
           if (extension.size>maxCachedItems) extension.delete(extension.keys().next().value);
         }
         verified.set(baseMarket,extension);
+        if(changed)revisions.set(region+':'+houseId,{snapshot:baseMarket.snapshot_utc,limited:baseMarket.limited_depth,revision:++revision});
       }
       return {items};
     }

@@ -33,3 +33,9 @@ Alpha 1.4 adds a separate recursive chain calculation and a portable saved plan 
 `public/factory/manufacturing/` owns the recursive graph, cost calculation and chain controls. `desktop/factory/` owns durable saved plans and revision-checked reservations. The builder, catalog and factory tests cover verified sourcing. The updater, release workflow and [versioning procedure](RELEASE_TRAINS.md) bridge the alpha and official trains. The [acceptance checklist](OPERATIONS_ACCEPTANCE.md) covers the player workflow.
 
 The 1.4 local gate passed 111 Node checks with one Windows-only skip, both Lua fixtures and the Electron UI smoke. The four-character integration fixture checked a synthetic 870 copper spend and 142,500 copper projected external proceeds for one Bramblewood Belt, alongside three transfers and one surplus Cured Rugged Hide.
+
+### Alpha 1.5 delivery
+
+`public/factory/operations/` owns scheduling, weekly windows, cooldown capacity, recommendation ranking and the linked operational views. `desktop/factory/order-*.mjs` owns atomic approvals, stock and money events, repricing and snapshot validation. The addon, observation importer and main-process bridge share timestamped information. The public download remains one app-and-addon bundle per platform. [Implementation report, limitations and Alpha 1.6 recommendations](OPERATIONS_REPORT.md)
+
+Alpha 1.6 investigates acquisition costs, access requirements and break-even estimates. Alpha 1.7 introduces personal transactions, with market intelligence in 1.8 and measured farming economics in 1.9. Account-wide optimization and feature completion belong to internal Alpha 2.0. The official 1.0 launch follows release preparation.

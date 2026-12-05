@@ -71,3 +71,13 @@ Keep verified single-unit vendor offers in a separate catalog table. A client it
 Keep reusable device use separate from learned profession spells. In build 1.60.1.71309 item 15846 uses spell 19566, consumes one Deeprock Salt and produces one Refined Deeprock Salt. The tool requires Leatherworking 250. Its 25-second cast and 255,600-second category recovery come from the client tables. The engineering recipe for making the device remains separately identifiable. The builder checks the trigger, reagent, item creation effect and category linkage. [Forever client ItemEffect](https://wago.tools/db2/ItemEffect?build=1.60.1.71309) · [Profession vendor feed](https://auctionhouse.tk.gg/api/recipes)
 
 Keep the public release history immutable. The bridge to the official 1.0 launch uses the existing updater and an explicit official release namespace. See [release versions](RELEASE_TRAINS.md).
+
+## Alpha 1.5 decisions
+
+Schema 4 extends previous factory documents with approved orders, capital commitments, gameplay settings, actual completion records and dated cooldown evidence. Migration retains the previous schema file. The same serialized main-process writer validates the whole revision before replacing it. The renderer requests an action with an expected revision. The desktop recomputes the original chain and verifies held units, payer balances, priority and resource availability at the point of commitment.
+
+An order has a persistent approval, pause, cancellation or completion status. Its individual operations derive readiness, upcoming work and blockers from recorded events and the current schedule. A purchase, transfer or craft can create new physically owned stock only after explicit confirmation. An order holds the confirmed units required downstream. A later complete game observation can reconcile a confirmed quantity, while an older scan cannot reintroduce consumed materials. Each actor funds their own approved purchases or overhead.
+
+The scheduler maps local gameplay windows onto UTC, accounting for overnight play, missing local times and repeated hours. Priority and target dates affect proposed timing. A cooldown reservation protects one character's resource, identified by a verified game category or independent action ID. Missing observations or transport durations restrict the precision of the schedule. Repricing keeps original allocations, production methods and financial assumptions intact.
+
+The desktop owns all authorization to write the local profile and the connected addon. The addon reads an exported ready list and saves observations on the normal game boundary. It has no production execution commands. [Implementation report](OPERATIONS_REPORT.md) · [Verified addon APIs](FACTORY_ADDON_API.md)

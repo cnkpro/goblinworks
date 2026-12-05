@@ -135,3 +135,27 @@ test('a saved complete balance survives later partial coverage and an invalid si
   assert.equal(profile.observations[0].complete,false);
   assert.equal(profile.observations[0].lastCompleteAt,new Date((epoch+60)*1000).toISOString());
 });
+
+test('device and recipe timestamps survive incomplete game views and older addon observations',async t=>{
+  const {file,factory,importer}=await fixture(t);
+  const known=obs(), name='Alchemy', spell=17187;
+  known.professions={[name]:{name,kind:'primary',skillLine:171,observedAt:epoch,learned:{[spell]:true},
+    cooldowns:{[spell]:epoch+7200},cooldownObservedAt:{[spell]:epoch}}};
+  known.deviceCooldowns={15846:{observedAt:epoch,expiresAt:epoch+255600}};
+  await writeFile(file,exported(known));
+  const {key}=(await importer.sync()).candidates[0];
+  await importer.sync({key,ruleset:'PvP'});
+  const before=await factory.read();
+  assert.equal(before.cooldownRecords.find(r=>r.recipeId==='Alchemy:17187').source,'addon-recipe');
+  const device=before.cooldownRecords.find(r=>r.recipeId==='Action:19566');
+  assert.equal(device.lastUsedAt,null);
+  assert.equal(device.nextAvailableAt,new Date((epoch+255600)*1000).toISOString());
+  known.observedAt=known.professions.Alchemy.observedAt=epoch+300;
+  known.professions.Alchemy.cooldowns[spell]=epoch+300;
+  delete known.professions.Alchemy.cooldownObservedAt;
+  known.deviceCooldowns={15846:{observedAt:epoch-30,expiresAt:epoch-30}};
+  await writeFile(file,exported(known));await importer.sync();
+  const after=await factory.read();
+  assert.deepEqual(after.cooldownRecords,before.cooldownRecords);
+  assert.equal(after.characters[0].cooldowns['group:310'],new Date((epoch+7200)*1000).toISOString());
+});

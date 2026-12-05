@@ -5,10 +5,10 @@ const retry = 15 * 60_000;
 
 // A running Goblinworks session owns one check, download and staged installation.
 // Only a normal quit or an explicit restart hands a prepared bundle to the OS.
-export function createSoftwareUpdates({version, source, installer, cacheDir, enabled = true, now = Date.now}) {
+export function createSoftwareUpdates({version, milestone, source, installer, cacheDir, enabled = true, now = Date.now}) {
   let phase = enabled ? 'idle' : 'unavailable', target = null, message = '', checkedAt = null;
   let nextCheck = 0, running, controller, timer, stopping = false, shutdown;
-  const status = () => ({currentVersion:version, phase, target, message, checkedAt});
+  const status = () => ({currentVersion:version, ...(milestone?{milestone}:{}), phase, target, message, checkedAt});
 
   async function run(signal) {
     try {

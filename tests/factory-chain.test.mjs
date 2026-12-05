@@ -78,12 +78,14 @@ test('verified Forever device uses its actual min skill, tool, category and pinn
 });
 test('a same-account physical lot preserves the warehouse transfer rules and an incomplete output cannot be sold',()=>{
   const simple=recipe('Tailoring:11',1,[[6,2]]);
-  const a={...args,catalog:{...catalog,recipes:[simple],items:{...catalog.items,6:{name:'Account material',binding:4}}},
+  const a={...args,catalog:{...catalog,recipes:[simple],items:{...catalog.items,6:{name:'Account material',binding:0}}},
     plan:{...req,recipeId:simple.id},doc:{...doc,characters:[{...chars[0],recipes:{[simple.id]:'learned'}},chars[3]],
       inventory:[stock('linked',6,2,'bank',{binding:'account-bound'})]}};
   const r=buildChain(a);
   assert.deepEqual(r.blockers,[]);assert.equal(r.allocations[0].quantity,2);assert.equal(r.transfers.length,1);
   assert.equal(r.financials.opportunity,0);
+  const restricted=buildChain({...a,catalog:{...a.catalog,items:{...a.catalog.items,6:{binding:4}}}});
+  assert.deepEqual(restricted.allocations,[]);
   const broken=buildChain({...a,catalog:{...a.catalog,recipes:[{...simple,quantity:null}]}});
   assert.equal(broken.financials.revenue,null);assert.deepEqual(broken.sales,[]);
 });

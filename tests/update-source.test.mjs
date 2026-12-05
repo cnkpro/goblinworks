@@ -144,3 +144,17 @@ test('existing alphas climb a bridge and official packages keep advancing after 
   const oldCandidate=await discover([bridge]).find('1.3.0-alpha.1');
   await assert.rejects(discover([],'official').download(oldCandidate,await dir(t)),/Invalid/);
 });
+
+test('official launch archive and checksum verify through their distinct immutable tag',async t=>{
+  const directory=await dir(t),{metadata,lines}=release('1.0.0');
+  metadata.tag_name='official-v1.0.0';
+  for(const asset of metadata.assets)asset.browser_download_url=asset.browser_download_url.replace('/download/v','/download/official-v');
+  const updater=source(async url=>{
+    if(url.startsWith('https://api.github.com/'))return Response.json([metadata]);
+    if(url===metadata.assets[1].browser_download_url)return new Response(lines);
+    assert.equal(url,metadata.assets[0].browser_download_url);
+    return new Response(bytes);
+  });
+  const result=await updater.find('1.3.0-alpha.3');
+  assert.deepEqual(await readFile(await updater.download(result,directory)),bytes);
+});

@@ -7,8 +7,8 @@ const notice = byId('software-notice');
 const bannerButton = byId('software-restart-banner');
 let ticket = 0, timer;
 
-function display({phase, currentVersion, target, message, checkedAt}) {
-  const installed = 'Installed version ' + currentVersion + '. ';
+function display({phase, currentVersion, milestone, target, message, checkedAt}) {
+  const installed = milestone ? milestone+' (package '+currentVersion+'). ' : 'Installed version '+currentVersion+'. ';
   const ready = phase === 'ready';
   const descriptions = {
     idle:'Automatic updates are on.',

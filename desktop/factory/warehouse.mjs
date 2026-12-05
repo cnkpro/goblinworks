@@ -26,7 +26,7 @@ function inventoryRow(row,owners) {
   return {id:id(row.id,'Inventory ID'),characterId:owner.id,itemId:positive(row.itemId,'Item ID'),quantity,
     location:oneOf(row.location,locations,'storage location'),binding:oneOf(row.binding,bindings,'binding status'),
     acquisitionUnitCopper:optional(row.acquisitionUnitCopper,n=>whole(n,'Acquisition unit cost')),
-    strategicReserve,market:marketOf(owner),source:oneOf(row.source,['manual','addon'],'stock source'),updatedAt:instant(row.updatedAt,'Inventory update')};
+    strategicReserve,market:marketOf(owner),source:oneOf(row.source,['manual','addon','confirmed'],'stock source'),updatedAt:instant(row.updatedAt,'Inventory update')};
 }
 
 function observation(row,owners) {
@@ -68,8 +68,10 @@ export function validateWarehouse(raw,doc) {
   unique(inventory.map(row=>row.id),'Inventory IDs');
   const entries=new Map(inventory.map(row=>[row.id,row]));
   const scope=row=>[row.characterId,row.location,row.itemId].join(':');
+  const observed=inventory.filter(e=>e.source!=='manual');
+  unique(observed.map(e=>scope(e)+':'+e.binding),'Synchronized inventory lots');
   const manual=new Set(inventory.filter(row=>row.source==='manual').map(scope));
-  requireValue(!inventory.some(row=>row.source==='addon' && manual.has(scope(row))),
+  requireValue(!inventory.some(row=>row.source!=='manual' && manual.has(scope(row))),
     'Inventory contains overlapping manual and synchronized quantities for the same item and location.',409);
   const observations=list(raw.observations,'Inventory observations',1000).map(row=>observation(row,owners));
   unique(observations.map(row=>row.characterId+':'+row.location),'Observed locations');
@@ -125,7 +127,7 @@ export function changeWarehouse(doc,action,payload,catalog) {
       const reserved=doc.reservations.some(plan=>plan.allocations.some(row=>row.inventoryId===old.id));
       requireValue(!reserved || ['characterId','itemId','location','binding'].every(k=>next[k]===old[k]),'Release this reservation before changing the allocated item, owner or location.',409);
     }
-    const overridden=doc.inventory.filter(row=>row.source==='addon' && row.characterId===next.characterId &&
+    const overridden=doc.inventory.filter(row=>row.source!=='manual' && row.characterId===next.characterId &&
       row.itemId===next.itemId && row.location===next.location);
     const replacedIds=new Set(overridden.map(row=>row.id));
     requireValue(!doc.reservations.some(plan=>plan.allocations.some(a=>replacedIds.has(a.inventoryId))),

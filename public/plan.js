@@ -521,7 +521,7 @@ export function createProductionPlan(host,{onChange=()=>{},onDepth=()=>{},reques
       if(previous+qty>maxCrafts || (previous>0 && (state.assignments[id]||'')!==(characterId||'')))return false;
       state.lines[id]=previous+qty;
       if(characterId)state.assignments[id]=characterId;
-      notice='';change();return true;
+      chain.showCompact();notice='';change();return true;
     },
     setMarket(next,nextMarket,nextBasis='recent',nextContext=''){
       if(next===catalog && nextMarket===market && nextBasis===basis && nextContext===context){if(deferred)refresh();else checkDepth();return;}
@@ -531,6 +531,7 @@ export function createProductionPlan(host,{onChange=()=>{},onDepth=()=>{},reques
       if(switched)render();else refresh();
     },
     factoryChanged(){if(host.hidden)deferred=true;else refresh();},
+    openSavedChain(saved){chain.openSaved(saved,getFactory().revision);render();},
     count:size,render,priceBook:depth.book
   };
 }

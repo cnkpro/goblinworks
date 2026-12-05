@@ -401,3 +401,13 @@
 .fx-stats .rd-money .rd-denom {
   white-space:nowrap
 }
+.ops-workspace .ops-nav{margin-top:0}
+.ops-workspace h3,.ops-workspace form .fx-controls{margin:.8rem 0}
+.ops-workspace .fx-label,.ops-workspace .fx-label select,.ops-workspace .fx-label input,.ops-workspace .ops-table{max-width:100%}
+.ops-table{overflow:auto}.ops-table th{text-align:left}
+.ops-workspace .ops-window,.ops-workspace .fx-check,.ops-workspace details{min-width:0}
+.ops-window{border:1px solid var(--line);border-radius:7px;margin:.65rem 0;padding:.6rem 1rem}
+.ops-checklist{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;font:inherit}
+.ops-workspace .fx-rows details{width:100%}.ops-workspace .fx-rows summary{cursor:pointer}
+#ops-dialog .fx-fields{margin:1rem 0}
+@media(max-width:600px){.ops-workspace .fx-controls .fx-label{flex:1 1 11rem}.ops-table{width:100%}.ops-workspace .fx-controls input,.ops-workspace .fx-controls select{width:100%;min-width:0}.ops-window{padding:.35rem .65rem}}

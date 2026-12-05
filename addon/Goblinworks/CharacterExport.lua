@@ -107,10 +107,16 @@ local function observeRecipes(bySkill, timestamp)
                 if type(api.GetRecipeCooldown) == "function" then
                     local ok, duration, _, charges = pcall(api.GetRecipeCooldown, recipe)
                     if ok and visible(duration) and visible(charges) then
+                        local expires
                         if duration == nil or number(charges, 1, 10000) then
-                            stored.cooldowns[recipe] = timestamp
+                            expires = timestamp
                         elseif type(duration) == "number" and duration >= 0 and duration <= 31536000 then
-                            stored.cooldowns[recipe] = timestamp + math.ceil(duration)
+                            expires = timestamp + math.ceil(duration)
+                        end
+                        if expires then
+                            stored.cooldowns[recipe] = expires
+                            stored.cooldownObservedAt = stored.cooldownObservedAt or {}
+                            stored.cooldownObservedAt[recipe] = timestamp
                         end
                     end
                 end
@@ -166,6 +172,22 @@ local function itemBinding(info, item)
     return "unknown"
 end
 
+-- Only a positively observed, carried device can establish its availability.
+-- The client reports item cooldown start in GetTime() seconds, not server time.
+local function observeShaker(row, timestamp)
+    local start, duration, enabled = read(C_Container.GetItemCooldown, 15846)
+    if not visible(start) or not visible(duration) or not visible(enabled) or enabled ~= 1 then return end
+    if type(start) ~= "number" or type(duration) ~= "number" or start < 0 or duration < 0 or duration > 31536000 then return end
+    local remaining = 0
+    if duration > 0 then
+        local uptime = read(GetTime)
+        if not visible(uptime) or type(uptime) ~= "number" or start <= 0 or uptime < start then return end
+        remaining = math.max(0, math.ceil(start + duration - uptime))
+    elseif start ~= 0 then return end
+    row.deviceCooldowns = row.deviceCooldowns or {}
+    row.deviceCooldowns[15846] = {observedAt = timestamp, expiresAt = timestamp + remaining}
+end
+
 local function scan(row, location, ids, timestamp)
     if not ids or not C_Container then return end
     local items, totals, complete = {}, {}, true
@@ -183,6 +205,7 @@ local function scan(row, location, ids, timestamp)
                     local quantity = number(info.stackCount, 1, 2147483647)
                     if item and quantity then
                         occupied = occupied + 1
+                        if location == "bags" and item == 15846 then observeShaker(row, timestamp) end
                         local binding = itemBinding(info, item)
                         local key = tostring(item) .. ":" .. binding
                         if not totals[key] then
@@ -228,7 +251,7 @@ local function onEvent(_, event)
         queued.recipes = true
     elseif event == "SKILL_LINES_CHANGED" then
         queued.professions = true
-    elseif event == "BAG_UPDATE_DELAYED" or event == "BAG_CONTAINER_UPDATE" then
+    elseif event == "BAG_UPDATE_COOLDOWN" or event == "BAG_UPDATE_DELAYED" or event == "BAG_CONTAINER_UPDATE" then
         queued.bags, queued.bank = true, true
     elseif event == "PLAYER_INTERACTION_MANAGER_FRAME_SHOW" or event == "PLAYERBANKSLOTS_CHANGED" or event == "BANKFRAME_OPENED" then
         queued.bank = true
@@ -239,7 +262,7 @@ end
 
 local frame = CreateFrame("Frame")
 for _, event in ipairs({"PLAYER_LOGIN","PLAYER_LOGOUT","PLAYER_MONEY","PLAYER_LEVEL_UP","SKILL_LINES_CHANGED",
-    "TRADE_SKILL_SHOW","TRADE_SKILL_LIST_UPDATE","TRADE_SKILL_DATA_SOURCE_CHANGED","BAG_UPDATE_DELAYED","BAG_CONTAINER_UPDATE",
+    "TRADE_SKILL_SHOW","TRADE_SKILL_LIST_UPDATE","TRADE_SKILL_DATA_SOURCE_CHANGED","BAG_UPDATE_COOLDOWN","BAG_UPDATE_DELAYED","BAG_CONTAINER_UPDATE",
     "PLAYER_INTERACTION_MANAGER_FRAME_SHOW","PLAYERBANKSLOTS_CHANGED","BANKFRAME_OPENED"}) do
     pcall(frame.RegisterEvent, frame, event)
 end

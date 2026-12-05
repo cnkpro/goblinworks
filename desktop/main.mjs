@@ -163,22 +163,27 @@ async function start() {
   const publicDir = join(app.getAppPath(), 'public');
   const catalog = JSON.parse(readFileSync(join(publicDir, 'assets', 'catalog.json'), 'utf8'));
   const recipeItems = JSON.parse(readFileSync(join(publicDir, 'assets', 'recipe-items.json'), 'utf8'));
+  if(smokeDir){
+    const {seedSmokeMarket}=await import('./operations-smoke.mjs');
+    await seedSmokeMarket(join(smokeDir,'markets'));
+  }
   service = createMarketService({
     dataDir:join(userData,'markets'), catalog,
     onChange:()=>{ if (addon && !quitting) addon.sync().catch(error=>console.warn('Addon sync:',error.message)); },
   });
-  addon = createAddonBridge({userData, addonDir:join(app.getAppPath(),'addon','Goblinworks'), catalog, service, recipeItems});
+  const depthReader=createDepthReader();
+  const factory = createFactoryStore({userData,catalog,onChange:()=>{if(addon && !quitting)addon.sync().catch(error=>console.warn('Addon checklist:',error.message));},
+    getMarket:async(region,houseId)=>depthReader.withCachedDepth(await service.getMarket(region,houseId))});
+  addon = createAddonBridge({userData, addonDir:join(app.getAppPath(),'addon','Goblinworks'), catalog, service, recipeItems, getFactory:()=>factory.read()});
   await addon.start();
   try { keepUpdating = JSON.parse(readFileSync(preferences, 'utf8')).keepUpdating === true; }
   catch (error) { if (error.code !== 'ENOENT') console.warn('Desktop preferences could not be read.'); }
 
-  software = createSoftwareUpdates({version:app.getVersion(), enabled:enableSoftwareUpdates,
+  const metadata=JSON.parse(readFileSync(join(app.getAppPath(),'package.json'),'utf8'));
+  software = createSoftwareUpdates({version:app.getVersion(), milestone:metadata.goblinworksMilestone, enabled:enableSoftwareUpdates,
     source:enableSoftwareUpdates ? createUpdateSource({releaseTrain:
-      JSON.parse(readFileSync(join(app.getAppPath(),'package.json'),'utf8')).goblinworksReleaseTrain}) : null, installer,
+      metadata.goblinworksReleaseTrain}) : null, installer,
     cacheDir:join(userData,'software-updates','downloads')});
-  const depthReader=createDepthReader();
-  const factory = createFactoryStore({userData,catalog,
-    getMarket:async(region,houseId)=>depthReader.withCachedDepth(await service.getMarket(region,houseId))});
   characterImport=createCharacterImport({addon,factory,catalog});
   protocol.handle('app', createAppHandler({publicDir, service, addon, factory, characterImport, chooseAddonFolder, software, restartForUpdate, depthReader}));
   const localSession = session.defaultSession;

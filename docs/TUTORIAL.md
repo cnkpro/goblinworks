@@ -86,6 +86,26 @@ Open **Compare strategies** for immediate cash, economic cost, expected sales, e
 
 Enter a chain name and choose **Save chain** to keep the calculation, or **Save and reserve stock** to hold available physical lots for it. Planned outputs and transfers appear in the sequence. Reopen a named chain using **Saved chains** to inspect its original calculation, including its market and quote time. **Edit & reprice** evaluates current prices and stock in that same house. Review the result before saving. Release stock or delete a chain to return its holds to other plans.
 
+## Schedule and run a production order
+
+Open **My Factory → Operations → Play windows**. Select your timezone, add the weekdays and hours you normally play, and enter any unavailable dates. Set a maximum session length if you want one. Optional durations for purchases, transfers and listing describe how long those steps normally take you. A separate delivery delay lets you allow for arrival and collection. Blank duration fields keep the corresponding completion time unknown.
+
+Open a saved manufacturing chain and choose **Review production order**, or select it in **Operations → Orders**. Review the quantity, house, original price snapshot and expected cash. Set a maximum total spend in copper, a priority and an optional target time, then choose **Review approval… → Approve order**. Approval reserves physical stock, commits the estimated spending to each paying character, and records the original calculation. A missing purchase quote, insufficient funds or an unresolved competing cooldown can prevent approval. Review the saved chain, correct its source or price, then try again.
+
+**Today** shows ready work, tasks later in your chosen day and blockers. Copy the **Session checklist** for character-specific instructions. **Upcoming** combines upcoming work and cooldown releases. **Timeline** groups scheduled operations by date and shows your next play windows. An estimated finish can change when a prerequisite is delayed. Unknown transfer arrivals or durations remain visible. Each task links to its order.
+
+After performing a step in WoW, open its order and choose **Record actual…**. Enter the actual unit count and any requested purchase or crafting cost in copper. Leave the completion time blank to record it now, or enter an earlier game time in the selected timezone. Confirm each timed cast separately. The app updates the reserved inputs, produced stock and applicable cooldown. Confirming a listing moves units to the character’s auction inventory. A sale and its proceeds require separate evidence. A newer bag or bank observation can identify a discrepancy for you to reconcile.
+
+Select **Reprice against latest snapshot** to compare the original approved bill with current compatible purchases, sale proceeds, profit and changed constraints. Pausing an order keeps its commitments. Cancelling releases its outstanding holds and preserves the steps you already confirmed.
+
+## Track cooldowns and select the next job
+
+In **Operations → Cooldowns**, select your region, house and sale basis. Group by character, profession, shared capacity, availability or profit. Expand an action for ingredient requirements, available and reserved stock, source and verification time, estimated profit per cooldown day and potential uses in seven days. Recipes in the same recorded cooldown group compete for the same character’s capacity. The Salt Shaker action requires the recorded tool. If the game API cannot supply a reliable observation, inspect the cooldown in WoW and choose **Record observed availability…**. Save the next available time, or the current time if you verified it is ready. Reload or log out after viewing supported cooldowns to write addon observations for desktop import.
+
+For a cooldown-limited component, open **Manufacturing chain → Compare sources** on that item. Compare buying the required quantity with manufacturing on each eligible character. The alternatives show estimated cash, economic cost, active crafting time and known capacity delays. Change **Source and producer** to try another route. Waiting has a time consequence and carries no automatic gold penalty.
+
+Open **Operations → Recommendations** and select the intended house. Choose profit, spending, stock processing, available cooldowns or profit per active hour as your objective. Set a horizon, protected cash balance per payer, maximum batch, maximum unsold output, quote-age limit and share of the house’s inferred sales. **Apply limits** saves these settings. Read the reasons and capital estimate before choosing **Save proposal…**, or **Dismiss** to remove a suggestion from this session’s list. A saved proposal becomes a production commitment only after order approval. Incomplete prices and other excluded candidates are available separately.
+
 ## Import game observations
 
 Connect the game under **Market explorer → WoW addon** and enable Goblinworks in WoW. Open each relevant profession window and visit the bank to include its accessible contents. Type `/reload` or log out to write SavedVariables. In **My Factory → Character sync**, check the connected installation, last successful import, record counts and warnings. Choose **Import saved observations** for an immediate check. The desktop also checks saved observations automatically while running.

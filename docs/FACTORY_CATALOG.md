@@ -28,3 +28,5 @@ The builder reads build-pinned client tables and the public recipe and ingredien
 | Two Felcloth (14256) | Mooncloth (`Tailoring:18560`) produces one of item 14342 at a Moonwell, with a recorded 342,000-second cooldown. | Mooncloth Bag (`Tailoring:18445`) uses one Mooncloth, four bolts of Runecloth, one Rune Thread, and three types of dye. |
 
 These are dependencies from the packaged catalog. Cash, demand and profitability require an actual selected market snapshot. Verify the examples and schema with `node --test tests/factory-catalog.test.mjs`.
+
+The catalog includes a build-pinned `cooldown_rules_version`. Positive category recovery together with a positive SpellCategories category verifies a shared category. Independent spell recovery remains recipe-specific when no shared category is established. Source data for reusable device actions is under `actions`, and the separately verified single-unit buy offers are under `vendors`. [Examples and evidence](OPERATIONS_REPORT.md)

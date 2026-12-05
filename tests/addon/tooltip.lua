@@ -126,7 +126,16 @@ local printed
 local originalPrint = print
 print = function(message) printed = message end
 SlashCmdList.GOBLINWORKS()
+local status = printed
+UnitGUID = function() return "Player-fixture" end
+GoblinworksSnapshot.checklist = {["Player-fixture"] = {"Buy 1 × Arcane Crystal"}, ["Player-other"] = {"Craft a bag"}}
+SlashCmdList.GOBLINWORKS("tasks")
+has(printed, "Buy 1")
+UnitGUID = function() return "Player-third" end
+SlashCmdList.GOBLINWORKS("tasks")
+has(printed, "No ready tasks")
 print = originalPrint
+printed = status
 has(printed, "UTC")
 has(printed, "/reload")
 assert(loadfile("addon/Goblinworks/Snapshot.lua"))()

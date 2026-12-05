@@ -62,13 +62,13 @@ export function warehouseWorkspace(host,{doc,catalog,feed,state,selectedId,chang
         const value=catalog?valueInventory(e,catalog,market,state.basis,doc):{};
         const free=availableStock(e,doc,null,reserved);
         const labels=index?classifyItem(e.itemId,catalog,index):[];
-        const discrepancy=e.source==='addon' && doc.observations?.find(o=>o.characterId===e.characterId&&o.location===e.location&&o.conflictAt);
+        const discrepancy=e.source!=='manual' && doc.observations?.find(o=>o.characterId===e.characterId&&o.location===e.location&&o.conflictAt);
         return '<li><div class="fx-row"><div><button class="fx-link" data-reverse="'+escape(e.id)+'">'+escape(itemName(e.itemId))+'</button>'+
           '<small>'+escape(character?.name)+' · '+escape(whereText(e.location))+' · '+escape(bindingText(e.binding))+' · '+escape(labels.join(', '))+'</small></div>'+
           '<div><strong>'+e.quantity.toLocaleString()+' units</strong><small>'+free.toLocaleString()+' unreserved · '+(reserved.get(e.id)||0)+' reserved · '+(e.strategicReserve||0)+' strategic</small></div></div>'+
           '<div class="fx-values"><span>Historical cost '+amount(value.historical)+'</span><span>Replacement '+amount(value.replacement)+'</span><span>Est. liquidation '+amount(value.liquidation)+'</span></div>'+
           '<small>'+escape(provenance(market,e.market,feed,state.basis))+(discrepancy?' · Stock discrepancy · Retained count, zero available. Release conflicting holds and import again.':'')+(value.reason?' · '+escape(value.reason):'')+'</small>'+
-          '<small>'+escape([character?.account,e.market?.realm,e.source==='addon'?'Addon observation':'Manual entry',utc(e.updatedAt)].filter(Boolean).join(' · '))+'</small>'+
+          '<small>'+escape([character?.account,e.market?.realm,e.source==='confirmed'?'Confirmed in an order':e.source==='addon'?'Addon observation':'Manual entry',utc(e.updatedAt)].filter(Boolean).join(' · '))+'</small>'+
           '<div class="fx-actions"><button class="subtle-btn" data-reverse="'+escape(e.id)+'">Find recipes</button><button class="text-btn" data-stock-edit="'+escape(e.id)+'">'+
           (e.source==='manual'?'Edit':'Use a manual count…')+'</button>'+
           (e.source==='manual'?'<button class="text-btn fx-danger" data-stock-delete="'+escape(e.id)+'">Delete…</button>':'')+'</div></li>';

@@ -3,6 +3,8 @@ import {constants} from 'node:fs';
 import {copyFile,open,mkdir,readFile,rename,rm,stat} from 'node:fs/promises';
 import {join} from 'node:path';
 import {isDeepStrictEqual} from 'node:util';
+import {editCooldownMap,manualCooldown} from './cooldown-records.mjs';
+import {changeOrder} from './order-storage.mjs';
 import {changeChain} from './chains.mjs';
 import {changeWarehouse,confirmTransferCatalog} from './warehouse.mjs';
 import {character,editable,emptyFactory,fields,id,list,maxFactoryBytes,oneOf,problem,recipeId,requireValue,schemaVersion,validateFactory,whole} from './validation.mjs';
@@ -47,6 +49,9 @@ function hasObservation(value) {
 }
 
 function applyChange(doc,action,payload,catalog,getMarket) {
+  if(['approveOrder','confirmOperation','setOrderStatus','repriceOrder','saveOperationsSettings'].includes(action))return changeOrder(doc,action,payload,{catalog,getMarket});
+  if(['releasePlan','reservePlan'].includes(action)&&doc.orders.some(o=>o.id===payload?.planId))throw problem('Manage this reservation from the production order.',409);
+  if(action==='observeCooldown')return manualCooldown(doc,payload,catalog);
   if(['saveChain','releaseChain','deleteChain'].includes(action))return changeChain(doc,action,payload,{catalog,getMarket});
   if(action==='reservePlan' && doc.chainPlans.some(p=>p.id===payload?.planId))throw problem('Use the manufacturing chain to change its reservations.',409);
   if(action==='saveCharacter') {
@@ -55,6 +60,7 @@ function applyChange(doc,action,payload,catalog,getMarket) {
     fields(edit,['id',...editable],'Character edits');
     const old=edit.id===undefined?null:findCharacter(doc,edit.id);
     const next=character({...old,...edit,id:old?.id??randomUUID()});
+    if(Object.hasOwn(edit,'goldCopper')&&old?.goldCopper!==next.goldCopper)next.goldUpdatedAt=new Date().toISOString();
     const pins=new Set(next.manualFields);
     for(const field of editable) {
       if(!Object.hasOwn(edit,field) || (old && isDeepStrictEqual(old[field],next[field])))continue;
@@ -65,6 +71,7 @@ function applyChange(doc,action,payload,catalog,getMarket) {
       else pins.delete(field);
     }
     next.manualFields=[...pins];
+    if(Object.hasOwn(edit,'cooldowns') && !isDeepStrictEqual(old?.cooldowns,next.cooldowns))editCooldownMap(doc,next,old,catalog);
     if(old) doc.characters[doc.characters.indexOf(old)]=next;
     else doc.characters.push(next);
     return;
@@ -79,6 +86,10 @@ function applyChange(doc,action,payload,catalog,getMarket) {
     fields(payload,['id'],'Delete settings');
     const row=findCharacter(doc,payload.id);
     requireValue(!doc.inventory.some(entry=>entry.characterId===row.id),'Remove this character’s warehouse stock before deleting the character.',409);
+    requireValue(!doc.orders.some(o=>['approved','paused'].includes(o.status)&&o.original.operations.some(s=>s.characterId===row.id||s.fromCharacterId===row.id)),
+      'Cancel orders assigned to this character before deleting it.',409);
+    doc.cooldownRecords=doc.cooldownRecords.filter(r=>r.characterId!==row.id);
+    for(const k of Object.keys(doc.stockConfirmedAt))if(k.startsWith(row.id+':'))delete doc.stockConfirmedAt[k];
     doc.observations=doc.observations.filter(entry=>entry.characterId!==row.id);
     doc.characters.splice(doc.characters.indexOf(row),1);
     return;
@@ -102,7 +113,7 @@ function applyChange(doc,action,payload,catalog,getMarket) {
   throw problem('Unsupported factory action.',404);
 }
 
-export function createFactoryStore({userData,catalog,getMarket}) {
+export function createFactoryStore({userData,catalog,getMarket,onChange}) {
   const directory=join(userData,'factory');
   const live=join(directory,'profile.json'), previous=join(directory,'previous.json');
   let current, recovery=null, queue=Promise.resolve();
@@ -171,6 +182,7 @@ export function createFactoryStore({userData,catalog,getMarket}) {
       await atomicJson(previous,old);
       await atomicJson(live,next);
       current=next;
+      onChange?.();
       return structuredClone(current);
     });
   }

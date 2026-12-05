@@ -179,7 +179,19 @@ events:SetScript("OnEvent", attachDescription)
 attachDescription()
 
 SLASH_GOBLINWORKS1 = "/goblinworks"
-SlashCmdList.GOBLINWORKS = function()
+SlashCmdList.GOBLINWORKS = function(message)
+    if type(message) == "string" and message:lower():match("^%s*tasks%s*$") then
+        local guid = UnitGUID and UnitGUID("player")
+        local rows = guid and type(GoblinworksSnapshot) == "table" and GoblinworksSnapshot.checklist
+        local tasks = type(rows) == "table" and rows[guid]
+        print("Goblinworks · ready tasks at last desktop sync. Confirm completed work in the desktop app.")
+        if type(tasks) ~= "table" or #tasks == 0 then
+            print("No ready tasks exported for this linked character and market.")
+        else
+            for i = 1, math.min(12, #tasks) do print("  [ ] " .. tasks[i]) end
+        end
+        return
+    end
     local market = marketText()
     if market then
         print("Goblinworks · " .. market .. ". Use /reload after the desktop app syncs.")

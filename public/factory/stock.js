@@ -26,7 +26,7 @@ export function reservedQuantities(doc, exceptPlan = null) {
   return counts;
 }
 export function hasStockConflict(entry, doc) {
-  return entry.source === 'addon' && (doc.observations ?? []).some(scope =>
+  return entry.source !== 'manual' && (doc.observations ?? []).some(scope =>
     scope.conflictAt && scope.characterId === entry.characterId && scope.location === entry.location);
 }
 export function availableStock(entry, doc, planId = null, reserved = reservedQuantities(doc,planId)) {

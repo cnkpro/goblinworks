@@ -69,7 +69,11 @@ assert(recipes.cooldowns[2538]==now+42 and recipes.cooldowns[2540]==now and reci
 assert(player.inventory.bags.complete and #player.inventory.bags.items==2)
 assert(player.inventory.bags.items[1].itemId==8170 and player.inventory.bags.items[1].quantity==10)
 assert(player.inventory.bags.items[2].binding=="soulbound" and player.inventory.bank==nil)
+assert(recipes.cooldownObservedAt[2538]==now and recipes.cooldownObservedAt[7751]==nil)
+local before=recipes.cooldownObservedAt[2538]
 now=now+100
+event(nil,"SKILL_LINES_CHANGED")
+assert(recipes.cooldownObservedAt[2538]==before)
 external=true;phases=2
 event(nil,"TRADE_SKILL_LIST_UPDATE")
 assert(not recipes.learned[7827])
@@ -88,6 +92,23 @@ assert(player.inventory.bags.partialAt==now and player.inventory.bank.partialAt=
 now=now+1;brokenSlot=false
 event(nil,"BAG_UPDATE_DELAYED")
 assert(player.inventory.bags.observedAt==now and player.inventory.bags.partialAt==nil)
+local getInfo=C_Container.GetContainerItemInfo
+C_Container.GetContainerItemInfo=function(bag,slot)
+    if bag==0 and slot==1 then return {itemID=15846,stackCount=1,isBound=false} end
+    return getInfo(bag,slot)
+end
+function GetTime() return 500 end
+C_Container.GetItemCooldown=function(id) assert(id==15846);return 400,255600,1 end
+event(nil,"BAG_UPDATE_COOLDOWN")
+assert(player.deviceCooldowns[15846].observedAt==now and player.deviceCooldowns[15846].expiresAt==now+255500)
+now=now+10
+C_Container.GetItemCooldown=function() return 0,0,0 end
+event(nil,"BAG_UPDATE_COOLDOWN")
+assert(player.deviceCooldowns[15846].observedAt==now-10)
+C_Container.GetItemCooldown=function() return 0,0,1 end
+event(nil,"BAG_UPDATE_COOLDOWN")
+assert(player.deviceCooldowns[15846].expiresAt==now)
+C_Container.GetContainerItemInfo=getInfo
 brokenSlot=true
 uid="Player-2-0000F00D"
 region="EU"; GetMoney=nil; C_TradeSkillUI.IsTradeSkillLinked=nil

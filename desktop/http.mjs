@@ -111,7 +111,10 @@ export function createAppHandler({publicDir, service, addon, factory, characterI
     if (request.method !== 'GET' && !head) return response('Method not supported.', 405);
 
     try {
-      if (url.pathname === '/api/v2/status') return json(await service.status());
+      if (url.pathname === '/api/v2/status') {
+        const status=await service.status();
+        return json(depthReader.statusWithDepth?.(status)??status);
+      }
       const depth = /^\/api\/v2\/markets\/(EU|NA)\/(\d{3})\/depth$/.exec(url.pathname);
       if (depth) {
         const region = depth[1], houseId = Number(depth[2]);
@@ -130,7 +133,7 @@ export function createAppHandler({publicDir, service, addon, factory, characterI
       const house = /^\/api\/v2\/markets\/(EU|NA)\/(\d{3})$/.exec(url.pathname);
       if (house) {
         const market = await service.getMarket(house[1], Number(house[2]));
-        return market ? json(market) : json({error:'Market snapshot unavailable.'}, 404);
+        return market ? json(depthReader.withCachedDepth?.(market)??market) : json({error:'Market snapshot unavailable.'}, 404);
       }
 
       const pathname = decodeURIComponent(url.pathname);

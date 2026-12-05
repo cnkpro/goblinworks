@@ -1,3 +1,4 @@
+import {operationsWorkspace,operationsOverview} from './operations/workspace.js';
 import {setupSync} from './sync-ui.js';
 import {warehouseWorkspace} from './warehouse-ui.js';
 import {dashboard} from './dashboard.js';
@@ -12,11 +13,11 @@ import {escape,options,marketText,characterText,professionText,sorted} from './v
 
 const $=id=>document.getElementById(id);
 const workspace=$('workspace');
-const warehouseState={},recipeViews=new Map();
+const operationsState={},warehouseState={},recipeViews=new Map();
 let warehousePanel=null,lastRevision=null,refreshTimer,lastMarketMinute=null;
 setupSync(client);
-const sections=['overview','characters','recipes','opportunities','warehouse'];
-const section=()=>sections.includes(location.hash.slice(1))?location.hash.slice(1):'overview';
+const sections=['overview','characters','recipes','opportunities','warehouse','operations'];
+const section=()=>{const name=location.hash.slice(1).split(/[/?]/)[0];return sections.includes(name)?name:'overview';};
 for(const el of document.querySelectorAll('[data-icon]'))el.innerHTML=icon(el.dataset.icon);
 let selectedId,house,basis,marketState={catalog:null,markets:[],status:null};
 try {
@@ -83,15 +84,16 @@ function roster(all) {
     action('Add character','data-add','fx-primary')+'</div></div>'+
     (people.length?'<div class="fx-grid">'+people.map(profile).join('')+'</div>':'')+'</section>';
 }
+function operationSummary(){return operationsOverview(client.data,marketState.catalog);}
 function overview(){
-  return '<div id="factory-dashboard">'+dashboard(client.data,marketState.catalog,marketState,basis)+'</div>'+roster(false);
+  return '<div id="factory-dashboard">'+operationSummary()+dashboard(client.data,marketState.catalog,marketState,basis)+'</div>'+roster(false);
 }
 function content(title,c) {
   return '<section class="fx-box"><div class="fx-head"><h2>'+title+'</h2>'+(c?characterPicker(c):'')+'</div>'+
     (c?'<div id="factory-content"></div>':'<p class="fx-empty">Add an active character to use this workspace.</p>'+action('Add character','data-add','fx-primary'))+'</section>';
 }
 function marketScope(){
-  if(section()==='warehouse'||section()==='overview')return {region:'*',ruleset:'*',house:'*'};
+  if(['warehouse','overview','operations'].includes(section()))return {region:'*',ruleset:'*',house:'*'};
   const c=selected();
   if(!c) return {region:'EU',ruleset:'PvP',house:'Alliance'};
   if(house!=='Blackwater')house=c.faction;
@@ -123,8 +125,9 @@ const feed=createMarketFeed({
     if(section()==='warehouse'&&ready&&changed){if(!hadCatalog&&next.catalog)render();else warehousePanel?.update(next);return;}
     if(section()==='overview'&&ready&&changed&&$('factory-dashboard')){
       const panel=$('factory-dashboard'),expanded=[...panel.querySelectorAll('details')].map(e=>e.open);
-      panel.innerHTML=dashboard(client.data,next.catalog,next,basis);panel.querySelectorAll('details').forEach((el,i)=>{el.open=!!expanded[i];});return;
+      panel.innerHTML=operationSummary()+dashboard(client.data,next.catalog,next,basis);panel.querySelectorAll('details').forEach((el,i)=>{el.open=!!expanded[i];});return;
     }
+    if(section()==='operations'&&ready&&changed&&!document.querySelector('dialog[open]')&&!workspace.querySelector('[data-ops-dirty]')&&!workspace.querySelector('[data-ops-settings], [data-ops-risk], [data-ops-approve]')?.contains(document.activeElement)){render();return;}
     if(section()==='opportunities')marketPanel();
     else if(!hadCatalog&&next.catalog&&section()==='recipes'&&ready)render();
   }
@@ -139,6 +142,9 @@ function render(){
   document.querySelectorAll('.factory-nav a').forEach(a=>{if(a.hash==='#'+current)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
   feed.setScope(marketScope());
   if(current==='overview'){workspace.innerHTML=overview();return;}
+  if(current==='operations'){
+    operationsWorkspace(workspace,{doc:client.data,catalog:marketState.catalog,feed:marketState,state:operationsState,selected:c,change,confirm,notify:message,render});return;
+  }
   if(current==='characters'){workspace.innerHTML=roster(true);return;}
   if(current==='warehouse'){
     warehousePanel=warehouseWorkspace(workspace,{doc:client.data,catalog:marketState.catalog,feed:marketState,state:warehouseState,
@@ -202,7 +208,7 @@ $('restore-backup').onclick=async()=>{
   catch(e){$('data-error').textContent=e.message;}
 };
 client.subscribe(doc=>{
-  if(editingRecipes||doc.revision===lastRevision)return;
+  if(editingRecipes||doc.revision===lastRevision||section()==='operations'&&workspace.querySelector('[data-ops-dirty]'))return;
   const field=document.activeElement;
   const focused=workspace.contains(field)?field.id:null;
   const cursor=focused&&field.type==='search'?[field.selectionStart,field.selectionEnd]:null;
@@ -213,8 +219,13 @@ client.subscribe(doc=>{
   }
 });
 function checkFactory(){
-  if(!document.hidden&&!document.querySelector('dialog[open]')&&!editingRecipes&&ready)
-    client.refresh().catch(error=>showError(error.message));
+  if(document.hidden||document.querySelector('dialog[open]')||editingRecipes||!ready)return;
+  client.refresh().catch(error=>showError(error.message));
+  const view=location.hash.slice(1).split(/[/?]/)[1]||'today';
+  if(section()==='operations'&&['today','upcoming','timeline','cooldowns'].includes(view)&&operationsState.lastMinute!==Math.floor(Date.now()/60_000)&&
+    !workspace.querySelector('[data-ops-dirty]')&&!workspace.contains(document.activeElement?.closest('input,select,button'))){
+    render();
+  }
 }
 document.addEventListener('visibilitychange',checkFactory);
 window.addEventListener('focus',checkFactory);

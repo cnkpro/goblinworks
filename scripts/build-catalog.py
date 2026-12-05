@@ -194,7 +194,7 @@ def load_catalog(folder, build):
     return {"schema_version": 2, "build": build, "sources": {"recipes": AH, "cooking": HQ, "cooking_build": hq["build"],
             "client": DB2, "client_build": build, "auction_prices": "https://github.com/RuslanMunasipov/quest-murder-prices",
             "sales": "https://auctionhouse.tk.gg/data/"},
-            "items": items, "vendors": vendors, "actions": [action], "recipes": sorted(recipes.values(), key=lambda r: (r["profession"], r["name"], r["spell_id"]))}
+            "items": items, "vendors": vendors, "actions": [action], "cooldown_rules_version": f"{build}/1", "recipes": sorted(recipes.values(), key=lambda r: (r["profession"], r["name"], r["spell_id"]))}
 
 
 def main():

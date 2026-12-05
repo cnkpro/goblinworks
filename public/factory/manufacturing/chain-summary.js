@@ -2,6 +2,7 @@ import {coins} from '../../detail.js';
 import {escape as h,options} from '../view.js';
 import {characterLabel} from '../eligibility.js';
 import {utc} from '../../provenance.js';
+import {scheduleFactory,cooldownKey} from '../operations/scheduler.js';
 
 export const strategies=[['cash','Lowest additional cash'],['economic','Lowest economic cost'],['manual','Manual sourcing'],['buy','Buy intermediates'],['make','Make eligible intermediates']];
 const methodNames={auto:'Use strategy',auction:'Buy at auction',vendor:'Buy from vendor',make:'Manufacture',gather:'Gather manually',wait:'Wait',stock:'Use owned stock',owned:'Use owned stock'};
@@ -17,6 +18,15 @@ export function chainSummary(result,{catalog,doc,plan,frozen}){
   const byRecipe=new Map([...catalog.recipes,...(catalog.actions||[])].map(r=>[r.id,r]));
   const people=new Map(doc.characters.map(c=>[c.id,c]));
   const person=id=>people.has(id)?characterLabel(people.get(id)):id?'Archived or missing character':'Unassigned';
+  const capacity=!frozen&&doc.orders?.length?scheduleFactory({doc,catalog}).capacity:[];
+  function sourceTiming(a){
+    if(a.method==='auction'||a.method==='vendor')return 'Purchase and delivery depend on the player.';
+    if(a.method!=='make')return '';
+    const recipe=byRecipe.get(a.recipeId),slots=recipe?capacity.filter(c=>c.key===cooldownKey(recipe,a.characterId)):[];
+    const held=slots.some(s=>!s.end)?'Reserved cooldown capacity has unknown release.':slots.length?'Reserved through '+utc(Math.max(...slots.map(s=>Date.parse(s.end))))+'.':'';
+    const castTime=recipe?.seconds_per_craft>0?duration(recipe.seconds_per_craft*a.crafts)+' estimated active crafting.':'Active crafting time unknown.';
+    return [a.readyAt?'Cooldown until '+utc(a.readyAt)+'.':'',held,castTime].filter(Boolean).join(' ');
+  }
   const hints=[...new Set([...(result.blockers||[]),...(result.warnings||[])])];
   const f=result.financials||{};
   const metrics=pairs([['Cash required',amount(f.cash)],['Est. external proceeds',amount(f.revenue)],['Est. economic profit',amount(f.profit)]]);
@@ -45,7 +55,7 @@ export function chainSummary(result,{catalog,doc,plan,frozen}){
     const controls=frozen||!node.parentId?'':'<div class="mc-controls"><label>Source and producer<select data-mc-source="'+h(node.itemId)+'">'+options(controlOptions,selected)+'</select></label>'+
       '<label>Warehouse stock<select data-mc-stock="'+h(node.itemId)+'">'+options([['auto','Use planning strategy'],['yes','Apply available stock first'],['no','Keep available stock']],choice.useStock===true?'yes':choice.useStock===false?'no':'auto')+'</select></label></div>';
     const why=alts.length?'<ul class="mc-options">'+alts.map(a=>'<li>'+h((methodNames[a.method]||a.method)+(a.recipeId?' · '+(byRecipe.get(a.recipeId)?.name||a.recipeId):'')+(a.characterId?' · '+person(a.characterId):''))+
-      ' · cash '+amount(a.cash)+' · economic cost '+amount(a.economic)+(a.reason?'<small>'+h(a.reason)+'</small>':'')+'</li>').join('')+'</ul>':'';
+      ' · cash '+amount(a.cash)+' · economic cost '+amount(a.economic)+(a.reason?'<small>'+h(a.reason)+'</small>':'')+'<small>'+h(sourceTiming(a))+'</small>'+'</li>').join('')+'</ul>':'';
     const children=(byParent.get(node.id)||[]).map(child=>branch(child,depth+1)).join('');
     return '<details class="mc-node" data-mc-node="'+h(node.id)+'"><summary><strong>'+h(item(node.itemId))+'</strong><span>× '+count(node.quantity)+' · '+h(methodNames[node.method]||node.method||'Unresolved')+'</span></summary>'+
       '<div class="mc-node-info"><p>'+h(node.reason||'')+'</p>'+

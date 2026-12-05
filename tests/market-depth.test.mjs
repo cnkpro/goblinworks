@@ -29,6 +29,10 @@ test('same-snapshot order book prices one planned commodity at multiple levels a
   const [first,second] = await Promise.all([get(reader,base,[id,id,55]), get(reader)]);
   assert.equal(requests,1);
   assert.deepEqual(Object.keys(first.items),[String(id)]);
+  const status={markets:[{region,house_id:houseId,snapshot_utc:base.snapshot_utc}]};
+  const rev=reader.statusWithDepth(status).markets[0].depth_revision;
+  assert.ok(rev>0);await get(reader);assert.equal(reader.statusWithDepth(status).markets[0].depth_revision,rev);
+  assert.equal(reader.statusWithDepth({markets:[{...status.markets[0],snapshot_utc:'new snapshot'}]}).markets[0].depth_revision,undefined);
   const augmented=reader.withCachedDepth(base);
   assert.deepEqual(augmented.items,first.items);
   const replacement={...base};

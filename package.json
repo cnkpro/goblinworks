@@ -1,7 +1,8 @@
 {
   "name": "goblinworks",
   "productName": "Goblinworks",
-  "version": "1.3.0-alpha.2",
+  "version": "1.3.0-alpha.3",
+  "goblinworksMilestone": "Alpha 1.5",
   "private": true,
   "description": "A desktop production planner for WoW Forever auction markets",
   "author": "cnkpro",

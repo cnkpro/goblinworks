@@ -128,3 +128,11 @@ test('software controls report state and hand off only local update actions', as
   phase='ready';
   assert.equal((await post('restart')).status,202);assert.equal(restarts,1);
 });
+test('a new renderer sees the same verified depth extension as native chain saving',async()=>{
+  const base={region:'EU',house_id:113,snapshot_utc:'2026-03-01T10:00:00Z',items:{4:{lots:[[10,1]]}}};
+  const verified={...base,items:{4:{lots:[[10,1],[20,5]]}}};
+  const reader={withCachedDepth:market=>{assert.equal(market,base);return verified;}};
+  const handle=createAppHandler({publicDir,service:{getMarket:()=>base},depthReader:reader});
+  const response=await handle(new Request(home+'api/v2/markets/EU/113'));
+  assert.deepEqual(await response.json(),verified);
+});

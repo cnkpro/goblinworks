@@ -37,7 +37,10 @@ export function createMarketFeed({onUpdate,onError}) {
         fetchJSON('/api/v2/status',controller.signal)
       ]);
       if (!Array.isArray(catalog.recipes)||!Array.isArray(status.markets)) throw new Error('Manufacturing data is incomplete.');
-      const needed=status.markets.filter(m=>wanted(m)&&m.revision&&cache.get(key(m))?.revision!==m.revision);
+      const needed=status.markets.filter(m=>{
+        const existing=cache.get(key(m));
+        return wanted(m)&&m.revision&&(existing?.revision!==m.revision||existing?.depth_revision!==(m.depth_revision??0));
+      });
       if (needed.length) emit(true);
       const failures=[];
       async function loadNext() {
@@ -50,7 +53,7 @@ export function createMarketFeed({onUpdate,onError}) {
               throw new Error('Market identity mismatch.');
             }
             const [ruleset,house]=houses.get(m.house_id);
-            cache.set(key(m),{...result,ruleset,house,revision:result.revision || m.revision});
+            cache.set(key(m),{...result,ruleset,house,revision:result.revision || m.revision,depth_revision:m.depth_revision??0});
           } catch { failures.push(m.region+' '+houses.get(m.house_id).join(' ')); }
         }
       }

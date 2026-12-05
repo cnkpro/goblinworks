@@ -37,5 +37,5 @@ export async function makeFactory(t) {
       15409:{method:'make',recipeId:'Action:19566',characterId:maker.id}}};
   const quote={region:'EU',houseId:113,basis:'recent',snapshotUtc:stamp};
   return {change,store,userData,market,quote,request,now,readyAt,hunter,maker,textile,banker,
-    get doc(){return doc;},reopen:()=>createFactoryStore({userData,catalog,getMarket})};
+    get doc(){return doc;},reload:async()=>doc=await store.read(),reopen:()=>createFactoryStore({userData,catalog,getMarket})};
 }

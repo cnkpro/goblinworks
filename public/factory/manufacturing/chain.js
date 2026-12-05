@@ -43,7 +43,7 @@ export function buildChain({plan,catalog,market,doc,basis='recent',overheads={},
   }
   function usable(entry,to){
     return to&&canUseStock(entry,to,doc,byCharacter.get(entry.characterId))&&
-      (entry.characterId===to.id||entry.binding==='account-bound'||tradeable(catalog.items[entry.itemId]));
+      (entry.characterId===to.id||tradeable(catalog.items[entry.itemId]));
   }
   function stockOffer(id,needed,to){
     const lots=(stock.get(id)||[]).filter(e=>usable(e,to)).sort((a,b)=>
@@ -152,7 +152,7 @@ export function buildChain({plan,catalog,market,doc,basis='recent',overheads={},
     }
     charge(recipe,crafts);
     const duration=Number.isFinite(recipe.seconds_per_craft)&&recipe.seconds_per_craft>0?recipe.seconds_per_craft*crafts:null;
-    const op=operation('craft',recipe.output_id,units??0,actor?.id,{recipeId:recipe.id,crafts,inputs:inputs||[],sources,
+    const op=operation('craft',recipe.output_id,units??0,actor?.id,{recipeId:recipe.id,crafts,estimatedCash:product(overheads[recipe.id]??0,crafts),inputs:inputs||[],sources,
       stock:sources.filter(s=>s.inventoryId).map(s=>({inventoryId:s.inventoryId,characterId:actor?.id||null,quantity:s.quantity})),
       dependsOn:unique(sources.map(s=>s.operationId).filter(Boolean)),durationSeconds:duration,readyAt:state.readyAt,
       cooldownSeconds:whole(recipe.cooldown_seconds)?recipe.cooldown_seconds:null,cooldownGroup:recipe.requirements?.cooldown_group??null,blockers:issues});
@@ -234,15 +234,20 @@ export function buildChain({plan,catalog,market,doc,basis='recent',overheads={},
   }
 
   function list(itemId,quantity,actor,origin) {
+    const item=catalog.items[itemId];
+    if(!tradeable(item)){
+      warnings.add((item?.name||'Item '+itemId)+(item?.binding==null?' has unverified auction eligibility':' is bound')+' and will stay with the crafter.');
+      return false;
+    }
     const target=plan.bankerId?byCharacter.get(plan.bankerId):actor;
     const sources=[move(itemId,quantity,actor,target,origin)];
     const op=operation('list',itemId,quantity,target?.id,{dependsOn:unique(sources.map(s=>s.operationId).filter(Boolean)),sources});
     if(plan.bankerId&&!target){op.blockers.push('Selected distribution character is unavailable.');blockers.push(...op.blockers);}
-    add(saleTotals,itemId,quantity);
+    add(saleTotals,itemId,quantity);return true;
   }
   if(rootOp?.quantity>=plan.quantity)list(root.output_id,plan.quantity,owner,source(root.output_id,plan.quantity,rootOp));
   const surplus=projected.filter(l=>l.quantity>0).map(l=>({...l,sell:(plan.sellSurplus||[]).includes(l.itemId)}));
-  for(const lot of surplus)if(lot.sell)list(lot.itemId,lot.quantity,byCharacter.get(lot.characterId),{itemId:lot.itemId,quantity:lot.quantity,operationId:lot.operationId});
+  for(const lot of surplus)if(lot.sell)lot.sell=list(lot.itemId,lot.quantity,byCharacter.get(lot.characterId),{itemId:lot.itemId,quantity:lot.quantity,operationId:lot.operationId});
 
   const orders=new Map();
   for(const row of pending)grouped(orders,row.itemId+':'+row.method,row);
@@ -251,6 +256,18 @@ export function buildChain({plan,catalog,market,doc,basis='recent',overheads={},
     const {itemId,method}=rows[0],quantity=sum(rows.map(r=>r.quantity));
     const vendor=vendorOffer(catalog,itemId);
     const q=method==='vendor'?{cost:product(vendor?.unitCopper,quantity),purchased:quantity,reason:vendor?.source||''}:auctionQuote(catalog,market,itemId,quantity);
+    // Attribute each fill once in operation order, preserving the consolidated book total.
+    const fills=method==='vendor'?[{quantity,price:vendor?.unitCopper}]:q.fills||[];
+    let fill=0,taken=0;
+    for(const row of rows){
+      let units=row.quantity,cost=0;
+      while(units>0&&fill<fills.length){
+        const lot=fills[fill],n=Math.min(units,lot.quantity-taken);
+        cost+=n*lot.price;units-=n;taken+=n;
+        if(taken===lot.quantity){fill++;taken=0;}
+      }
+      row.operation.estimatedCash=q.cost!==null&&units===0&&whole(cost)?cost:null;
+    }
     const reason=q.reason||'Quoted across all branches.';
     shopping.push({itemId,quantity,method,cost:q.cost,covered:q.purchased,reason});
     if(q.cost===null){const warning=(catalog.items[itemId]?.name||'Item '+itemId)+': '+reason;blockers.push(warning);for(const row of rows)row.operation.blockers.push(warning);}

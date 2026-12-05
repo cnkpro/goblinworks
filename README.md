@@ -26,6 +26,8 @@ The macOS build uses ad-hoc signing and lacks Apple notarization. The Windows bu
 
 For multi-step work, open **Production plan → Manufacturing chain**. Choose a finished quantity and producers, compare buying and making intermediate goods, then save the chain or reserve its physical ingredients. [Manufacturing tutorial](docs/TUTORIAL.md) · [Acceptance checklist](docs/OPERATIONS_ACCEPTANCE.md)
 
+**My Factory → Operations** turns a saved chain into a production order. Choose your play windows, inspect cooldowns, review recommendations, and follow the character checklist. Confirm the purchases, transfers, crafting and listings you performed. A later price snapshot can update the forecast alongside the original. For a linked game character, type `/goblinworks tasks` after reloading the addon. [Operations tutorial](docs/TUTORIAL.md) · [Implementation and test report](docs/OPERATIONS_REPORT.md)
+
 ## Factory development
 
 The foundation audit covers purchasing depth, internally consumed outputs, and the difference between inferred sales and a confirmed ingredient quote. The catalog records requirement evidence from the client build and leaves unresolved fields unknown. [Factory roadmap](docs/FACTORY_ROADMAP.md) · [Architecture and decisions](docs/FACTORY_ARCHITECTURE.md) · [Acceptance checks](docs/FACTORY_ACCEPTANCE.md) · [Changelog](CHANGELOG.md)

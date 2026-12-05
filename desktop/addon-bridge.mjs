@@ -1,6 +1,7 @@
 import {createHash, randomUUID} from 'node:crypto';
 import {lstat, mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile} from 'node:fs/promises';
 import {basename, dirname, isAbsolute, join, resolve} from 'node:path';
+import {scheduleFactory} from '../public/factory/operations/scheduler.js';
 import {priceRecipe} from '../public/production.js';
 import {HOUSES} from './markets/feeds.mjs';
 
@@ -144,7 +145,35 @@ function luaString(value) {
     c === '"' || c === '\\' ? '\\' + c : '\\' + String(c.charCodeAt(0)).padStart(3,'0')) + '"';
 }
 
-function render(catalog, recipeItems, settings, book, state) {
+function checklistRows(doc,catalog,settings) {
+  if(!doc?.orders?.length)return [];
+  const linked=new Map(doc.characters.filter(c=>c.gameGuid && !c.archived && c.region===settings.region).map(c=>[c.id,c]));
+  const orders=new Set(doc.orders.filter(o=>o.status==='approved' && o.market.region===settings.region &&
+    o.market.houseId===settings.houseId).map(o=>o.id));
+  if(!orders.size || !linked.size)return [];
+  const labels={purchase:'Buy',craft:'Craft',transfer:'Receive',list:'List',gather:'Gather',wait:'Check'};
+  const byPlayer=new Map();
+  function add(characterId,line){
+    const who=linked.get(characterId);
+    if(!who)return;
+    const lines=byPlayer.get(who.gameGuid) || [];
+    if(lines.length<12)lines.push(luaString(line));
+    byPlayer.set(who.gameGuid,lines);
+  }
+  for(const task of scheduleFactory({doc,catalog}).tasks){
+    if(task.status!=='ready' || !orders.has(task.orderId))continue;
+    const name=catalog.items[task.itemId]?.name || 'item '+task.itemId;
+    const units=task.resource && task.remainingCrafts>0 ? task.quantity/(task.remainingCrafts+task.completedCrafts) : task.quantity;
+    if(task.type==='transfer'){
+      const recipient=doc.characters.find(c=>c.id===task.characterId);
+      add(task.fromCharacterId,'Send '+units+' × '+name+' to '+(recipient?.name || 'assigned recipient'));
+    }
+    add(task.characterId,labels[task.type]+' '+units+' × '+name);
+  }
+  return [...byPlayer].map(([guid,lines])=>'['+luaString(guid)+']={'+lines.join(',')+'},');
+}
+
+function render(catalog, recipeItems, settings, book, state, checklist) {
   const market = book || {region:settings.region, house_id:settings.houseId, reason:'Awaiting an auction snapshot.'};
   const rows = [], items = [];
   let priced = 0, label;
@@ -173,7 +202,7 @@ function render(catalog, recipeItems, settings, book, state) {
     'GoblinworksSnapshot={schema=1,region=' + luaString(settings.region) + ',houseId=' + settings.houseId +
       ',market=' + luaString(label || settings.region) + ',basis=' + luaString(settings.basis) +
       ',snapshotTime=' + unix + ',pending=' + pending + ',limited=' + limitedDepth + ',',
-    'recipes={', ...rows, '},recipeItems={', ...items, '}}', ''
+    'recipes={', ...rows, '},recipeItems={', ...items, '},checklist={', ...checklist, '}}', ''
   ].join('\n');
   return {body, info:{snapshotTime, pending, limitedDepth, priced, total:rows.length}};
 }
@@ -181,12 +210,12 @@ function render(catalog, recipeItems, settings, book, state) {
 const empty = () => ({snapshotTime:null, exportedAt:null, pending:true, limitedDepth:false, priced:0, total:0});
 
 // The updater and renderer share this single writer. Settings survive window closure and app restarts.
-export function createAddonBridge({userData, addonDir, catalog, recipeItems = {}, service}) {
+export function createAddonBridge({userData, addonDir, catalog, recipeItems = {}, service, getFactory}) {
   const prefFile = join(userData, 'addon-connection.json');
   const ids = new Set(catalog.recipes.map(r => r.id));
   let config = {...defaults, folder:null}, info = empty(), issue = null, loaded = false, closed = false;
   let previousKey = null, previousSize = -1, previousMtime = -1, queue = Promise.resolve();
-  let codeFolder = null, addonVersion = null, retryTimer;
+  let codeFolder = null, addonVersion = null, retryTimer, checklistTimer, hasWork = false;
   function enqueue(task) {
     const operation = queue.then(task);
     queue = operation.catch(() => {});
@@ -248,12 +277,19 @@ export function createAddonBridge({userData, addonDir, catalog, recipeItems = {}
     const stat = await managedFile(file);
     const [all, book] = await Promise.all([service.status(), service.getMarket(config.region,config.houseId)]);
     const state = all.markets.find(m => m.region === config.region && m.house_id === config.houseId);
-    const key = JSON.stringify([target, config.region, config.houseId, config.basis, config.overheads, state?.revision, !!state?.pending, book?.snapshot_utc]);
+    let checklist=[];
+    try {
+      const doc=await getFactory?.();
+      hasWork=Boolean(doc?.orders?.some(o=>o.status==='approved'));
+      checklist=checklistRows(doc,catalog,config);
+    }
+    catch(error) { console.warn('Could not export gameplay checklist:',error.message); }
+    const key = JSON.stringify([checklist, target, config.region, config.houseId, config.basis, config.overheads, state?.revision, !!state?.pending, book?.snapshot_utc]);
     if (key === previousKey && stat && stat.size === previousSize && stat.mtimeMs === previousMtime) {
       issue = null;
       return status();
     }
-    const {body, info:metrics} = render(catalog, recipeItems, config, book, state);
+    const {body, info:metrics} = render(catalog, recipeItems, config, book, state, checklist);
     if (!stat || digest(await readFile(file)) !== digest(body)) await replaceFile(file,body);
     const written = await managedFile(file);
     previousKey = key; previousSize = written.size; previousMtime = written.mtimeMs;
@@ -273,7 +309,13 @@ export function createAddonBridge({userData, addonDir, catalog, recipeItems = {}
     });
   }
   return {
-    start:() => handle(syncConnected, false),
+    start:() => {
+      if(getFactory && !checklistTimer && !closed){
+        checklistTimer=setInterval(()=>{if(config.folder && hasWork)handle(syncConnected,false);},60000);
+        checklistTimer.unref?.();
+      }
+      return handle(syncConnected,false);
+    },
     status:() => enqueue(async () => { await load(); return status(); }),
     connect:(folder, settings = {}) => handle(async () => {
       const next = normalizeSettings(config, settings, ids);
@@ -299,6 +341,6 @@ export function createAddonBridge({userData, addonDir, catalog, recipeItems = {}
       previousKey = null; info = empty(); issue = null;
       return status();
     }),
-    async stop() { closed = true; clearTimeout(retryTimer); await queue; }
+    async stop() { closed = true; clearTimeout(retryTimer); clearInterval(checklistTimer); await queue; }
   };
 }

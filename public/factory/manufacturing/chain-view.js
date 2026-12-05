@@ -2,6 +2,7 @@ import {buildChain,compareChains} from './chain.js';
 import {chainSummary,comparison,strategies} from './chain-summary.js';
 import {escape as h,options} from '../view.js';
 import {auctionHouses,characterLabel,characterMatchesMarket} from '../eligibility.js';
+import {recipeGraph} from './graph.js';
 import {hasStockConflict} from '../stock.js';
 import {snapshotLabel,basisLabel} from '../../provenance.js';
 
@@ -21,16 +22,16 @@ export function createChainView(host,{changeFactory,refresh}){
   function factory(){return context.doc;}
   const optionsForPeople=all=>[['','Choose eligible crafter automatically'],...all.map(c=>[c.id,characterLabel(c)])];
   function defaultDraft(id){
-    const recipe=context.catalog?.recipes.find(r=>r.id===id);
+    const recipe=context.catalog?recipeGraph(context.catalog).recipes.get(id):null;
     const crafts=Number(context.compact.lines[id])||1;
     return {recipeId:id,quantity:Math.max(1,crafts*(recipe?.quantity||1)),characterId:context.compact.assignments[id]||null,mode:'cash',choices:{},sellSurplus:[],bankerId:null};
   }
   function newDraft(id=''){
     record=null;savedRevision=null;draft=defaultDraft(id);dirty=false;name='';message='';compared=false;selected='';pending=null;
   }
-  function open(saved){
+  function open(saved,revision=factory().revision){
     record=structuredClone(saved);draft=structuredClone(saved.request);name=saved.name;
-    selected=saved.id;savedRevision=factory().revision;dirty=false;compared=false;pending=null;message='';query='';
+    selected=saved.id;savedRevision=revision;dirty=false;compared=false;pending=null;message='';query='';
   }
   function sameMarket(saved){
     return saved.market.region===context.market?.region && saved.market.houseId===context.market?.house_id && saved.market.basis===context.basis;
@@ -52,7 +53,8 @@ export function createChainView(host,{changeFactory,refresh}){
     const frozen=!!record && !dirty;
     const matching=record?sameMarket(record):true;
     const scope=frozen?record.market:market?{region:market.region,houseId:market.house_id,basis,snapshotUtc:market.snapshot_utc}:null;
-    const recipe=catalog?.recipes.find(r=>r.id===draft.recipeId);
+    const recipes=catalog?recipeGraph(catalog).recipes:new Map();
+    const recipe=recipes.get(draft.recipeId);
     const people=(doc.characters||[]).filter(c=>characterMatchesMarket(c,scope?{region:scope.region,house_id:scope.houseId}:market));
     const selectedPeople=optionsForPeople(people);
     if(draft.characterId&&!people.some(c=>c.id===draft.characterId))selectedPeople.push([draft.characterId,'Unavailable character']);
@@ -63,14 +65,19 @@ export function createChainView(host,{changeFactory,refresh}){
     if(!frozen && current)depthRows=current.shopping.filter(r=>r.method==='auction').map(r=>({id:r.itemId,buy:r.quantity,covered:r.covered||0,cost:r.cost}));
     revision=doc.revision;
     const selectedRecipes=new Map();
-    if(draft.recipeId)selectedRecipes.set(draft.recipeId,recipe?.name||'Retired recipe · '+draft.recipeId);
+    const product=r=>{const output=catalog?.items[r.output_id]?.name;return output&&output!==r.name?output+' · '+r.name:r.name;};
+    if(draft.recipeId)selectedRecipes.set(draft.recipeId,recipe?product(recipe):'Retired recipe · '+draft.recipeId);
     const lower=query.trim().toLocaleLowerCase();
     for(const id of Object.keys(compact.lines)){
-      const r=catalog?.recipes.find(x=>x.id===id);
-      if(r)selectedRecipes.set(id,r.name+' · '+r.profession);
+      const r=recipes.get(id);
+      if(r)selectedRecipes.set(id,product(r)+' · '+r.profession);
     }
-    const matches=lower?(catalog?.recipes||[]).filter(r=>r.name.toLocaleLowerCase().includes(lower)||r.id.toLowerCase().includes(lower)): [];
-    for(const r of matches.slice(0,40))selectedRecipes.set(r.id,r.name+' · '+r.profession);
+    const terms=lower.split(/\s+/);
+    const matches=lower?[...recipes.values()].filter(r=>{
+      const text=[product(r),r.id,catalog?.items[r.tool_item_id]?.name].join(' ').toLocaleLowerCase();
+      return terms.every(term=>text.includes(term));
+    }):[];
+    for(const r of matches.slice(0,40))selectedRecipes.set(r.id,product(r)+' · '+r.profession);
     const savedOptions=[['','Choose a saved chain'],...saved.map(p=>[p.id,p.name+' · '+marketText(p.market)])];
     const disabled=frozen?' disabled':'',noSave=busy||!changeFactory||!current||!Number.isSafeInteger(doc.revision);
     const snapshot=scope?snapshotLabel(scope.snapshotUtc):'Waiting for auction house';
@@ -92,7 +99,7 @@ export function createChainView(host,{changeFactory,refresh}){
       '<label>Sourcing strategy<select id="mc-mode"'+disabled+'>'+options(strategies,draft.mode)+'</select></label>'+
       '<label>Send output to<select id="mc-banker"'+disabled+'>'+options([['','Keep with crafter'],...selectedPeople.slice(1)],draft.bankerId||'')+'</select></label></div>':'')+
       (current?'<div class="mc-controls mc-save"><label>Chain name<input id="mc-name" maxlength="120" value="'+h(name)+'" placeholder="'+h(recipe?.name||'Name this chain')+'"'+disabled+'></label>'+
-        (frozen?'<button class="subtle-btn" data-mc-edit '+(!matching||!recordLatest?'disabled':'')+'>Edit &amp; reprice</button>'+
+        (frozen?'<a class="text-btn" href="factory.html#operations/orders?plan='+encodeURIComponent(record.id)+'">Review production order</a> <button class="subtle-btn" data-mc-edit '+(!matching||!recordLatest?'disabled':'')+'>Edit &amp; reprice</button>'+
           (held?'<button class="subtle-btn" data-mc-release>Release stock</button>':'')+
           '<button class="text-btn" data-mc-delete>Delete chain</button>':
           '<button class="subtle-btn" data-mc-save '+(noSave?'disabled':'')+'>'+(held?'Save and release stock':'Save chain')+'</button>'+
@@ -192,5 +199,5 @@ export function createChainView(host,{changeFactory,refresh}){
       try{await navigator.clipboard.writeText(txt);message='Shopping list copied.';refresh();}catch{const area=document.createElement('textarea');area.value=txt;area.setAttribute('aria-label','Shopping list to copy');panel().append(area);area.select();}
     }
   });
-  return {get active(){return active;},get depthRows(){return depthRows;},render};
+  return {get active(){return active;},get depthRows(){return depthRows;},render,openSaved(saved,revision){active=true;open(saved,revision);},showCompact(){active=false;}};
 }

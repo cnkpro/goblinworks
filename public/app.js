@@ -91,7 +91,17 @@ function updateFactory() {
   if (view!=='plan') render();
 }
 function handleFactoryLink() {
-  if (!factoryLink.has('planRecipe') || !factoryReady || !feedState.catalog) return;
+  if (!factoryReady || !feedState.catalog) return;
+  if(factoryLink.has('chain')){
+    const saved=(factoryClient.data.chainPlans||[]).find(p=>p.id===factoryLink.get('chain'));
+    factoryLink.delete('chain');
+    const url=new URL(location.href);url.searchParams.delete('chain');history.replaceState(null,'',url);
+    if(!saved){announce('This saved chain is unavailable in your local factory.');return;}
+    const {region,houseId,basis}=saved.market,[ruleset,house]=houses.get(houseId)||[];
+    if($('basis').value!==basis){$('basis').value=basis;cache=new WeakMap();}
+    plan.openSavedChain(saved);navigate('plan',{region,ruleset,house,house_id:houseId},true);return;
+  }
+  if (!factoryLink.has('planRecipe')) return;
   const id=factoryLink.get('planRecipe'), characterId=factoryLink.get('character');
   const region=factoryLink.get('region'), houseId=Number(factoryLink.get('house')), basis=factoryLink.get('basis');
   const [ruleset,house]=houses.get(houseId)||[];
