@@ -62,7 +62,6 @@ jobs:
           sudo apt-get -qq update
           sudo apt-get -qq install lua5.1
           for suite in tests/addon/*.lua; do lua5.1 "$suite"; done
-      - run: python3 scripts/package-addon.py
       - run: npm run checksums
       - name: Publish verified archives
         env:

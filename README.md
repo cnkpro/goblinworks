@@ -1,22 +1,18 @@
 # Goblinworks
 
-Goblinworks is a desktop crafting and auction planner for **WoW Forever**. Pick a market, compare recipes by the gold left after fees, then build a material shopping list. The app downloads public auction data directly and calculates prices on your computer. It works independently of the hosted website and requires no AI service, API key, or CSV upload.
+Goblinworks shows the estimated auction profit of a recipe right in **WoW Forever**. The desktop app gets current prices, and the included addon puts the numbers in your profession window and recipe tooltips.
 
-[Download the 1.1.0-alpha.1 alpha](https://github.com/cnkpro/goblinworks/releases/tag/v1.1.0-alpha.1) · [Latest stable release](https://github.com/cnkpro/goblinworks/releases/latest) · [First-run tutorial](docs/TUTORIAL.md) · [Data sources and credits](docs/THIRD_PARTY.md)
+**[Download Goblinworks for Mac or Windows](https://cnkpro.github.io/goblinworks/)**
 
-## Install the alpha
+## Get your first in-game estimate
 
-The addon integration is available in this alpha for testing with WoW Forever 1.60.1 (interface 16001). The release includes the matching desktop app and addon.
+1. **Download and open the app.** Choose your computer on the download page. On macOS 13 or later, unzip the download, move **Goblinworks.app** to **Applications**, and open it. On Windows x64, choose **Extract All**, move the entire **Goblinworks** folder to a permanent location, and open **Goblinworks.exe**. If you’re unsure which Mac download to pick, **Apple menu → About This Mac** shows your chip or Intel processor.
+2. **Connect your game.** In the desktop app, open **WoW addon** and choose your **Region**, **Auction house**, and **Sale estimate**. Click **Install and connect…** and select your game’s `_forever_` folder or its `Interface/AddOns` folder. Goblinworks installs the bundled addon and writes prices for that market.
+3. **Open a recipe.** Restart WoW after the first installation. At character selection, enable **Goblinworks** in **AddOns**. Enter the world and select a recipe in the profession window to see **Goblinworks profit per craft**. After later desktop price updates, type `/reload` in game to read the new figures.
 
-| Computer | Release asset | Open |
-| --- | --- | --- |
-| Mac with Apple silicon | `Goblinworks-1.1.0-alpha.1-macOS-arm64.zip` | Unzip, move **Goblinworks.app** to Applications, then open it. |
-| Mac with an Intel processor | `Goblinworks-1.1.0-alpha.1-macOS-x64.zip` | Unzip, move **Goblinworks.app** to Applications, then open it. |
-| Windows x64 | `Goblinworks-1.1.0-alpha.1-Windows-x64.zip` | Choose **Extract All**, move the whole Goblinworks folder to a permanent location, then open **Goblinworks.exe**. |
+The download includes the app, its runtime, and the addon for WoW Forever 1.60.1 (interface 16001). Prices come directly from public auction feeds. You can use the app without an AI account, API key, or CSV upload. [First-run tutorial](docs/TUTORIAL.md) · [Data sources and credits](docs/THIRD_PARTY.md)
 
-Release archives include their own runtime. macOS 13 or later is required. On a Mac, **Apple menu → About This Mac** identifies your chip. Choose a platform archive under **Assets**. The GitHub source archives are for developers.
-
-This release uses ad-hoc signing on macOS and ships without Apple notarization or a Windows publisher signature. Your OS or organization may restrict first launch. Each release includes SHA-256 checksums. [Apple’s first-launch guidance](https://support.apple.com/en-us/102445) · [Microsoft’s app reputation guidance](https://support.microsoft.com/en-us/windows/security/windows-security/app-browser-control-in-the-windows-security-app)
+The macOS build uses ad-hoc signing and lacks Apple notarization. The Windows build is unsigned. Your OS or organization may restrict first launch. Each release includes SHA-256 checksums. [Apple’s first-launch guidance](https://support.apple.com/en-us/102445) · [Microsoft’s app reputation guidance](https://support.microsoft.com/en-us/windows/security/windows-security/app-browser-control-in-the-windows-security-app)
 
 ## What you can do
 
@@ -25,11 +21,11 @@ This release uses ad-hoc signing on macOS and ships without Apple notarization o
 - Favorite a recipe once and compare it across markets. Combine recipes in a production plan, choose to buy or craft components, enter owned stock, and copy one shopping list.
 - Browse saved market snapshots offline. A timestamp and a reason identify delayed or incomplete data. Favorites and plans are local to the desktop profile.
 
-## See recipe profit in WoW Forever
+## Your in-game market
 
-Open **WoW addon** in the desktop app. Pick the region, auction house, and sale estimate for your tooltips, then choose **Install and connect…** and select your game’s `_forever_` folder or its `Interface/AddOns` folder. Restart WoW after the first installation and enable **Goblinworks** in the AddOns list.
+A tooltip quotes one craft, including its whole output and the extra crafting cost you entered for that recipe. It displays the selected market, price basis, and snapshot time. Type `/goblinworks` in chat to see which snapshot the game loaded.
 
-Select a recipe in the profession window or hover a supported recipe scroll to see the estimate for one craft. The desktop app writes updates when your selected market changes. Type `/reload` in WoW to load the latest export. Your tooltip market stays selected when you browse other houses in the desktop explorer. The optional **WoW-Addon.zip** in Releases provides the same addon files for manual installation. Connect the desktop app to supply prices.
+You can browse other houses in the desktop explorer while your addon keeps its own market. To change it, open **WoW addon**, change the selection, click **Save market**, and type `/reload` in WoW. The [tutorial](docs/TUTORIAL.md) also covers manual installation from the bundled files.
 
 ## Automatic price updates
 
@@ -60,7 +56,7 @@ npm run package -- darwin arm64
 npm run smoke -- darwin arm64
 ```
 
-Use `darwin x64` for Intel macOS and `win32 x64` for Windows. The GitHub release workflow builds and smoke-tests the desktop archives and attaches them with `SHA256SUMS.txt` and the addon ZIP to a matching version tag such as `v1.1.0-alpha.1`. To upgrade, quit Goblinworks and replace the old application with the new release. Your profile is stored separately from the executable.
+Use `darwin x64` for Intel macOS and `win32 x64` for Windows. The GitHub release workflow builds and smoke-tests the three platform bundles and attaches them with `SHA256SUMS.txt` to a matching version tag such as `v1.1.0-alpha.2`. To upgrade, quit Goblinworks and replace the old application with the new release. Your profile is stored separately from the executable.
 
 ## License
 

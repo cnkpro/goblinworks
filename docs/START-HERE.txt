@@ -1,0 +1,19 @@
+Goblinworks for WoW Forever
+
+This download contains the desktop app and its matching WoW addon.
+
+1. Unzip the download.
+   Mac: move Goblinworks.app to Applications and open it.
+   Windows: choose Extract All, keep the whole Goblinworks folder together,
+   and open Goblinworks.exe.
+
+2. In the desktop app, click WoW addon. Choose your region, auction house,
+   and sale estimate. Click Install and connect… and select your WoW
+   _forever_ game folder. The app installs the addon for you.
+
+3. Restart WoW and enable Goblinworks in AddOns at character selection.
+   Open a profession or hover a recipe scroll to see estimated profit.
+   When prices change, type /reload in game to read the latest numbers.
+
+Keep the desktop app running for automatic price updates.
+For the full walkthrough, open Help → Getting started in Goblinworks.

@@ -22,7 +22,6 @@ function run(executable, args, options = {}) {
 
 async function checksums() {
   const files = Object.entries(targets).flatMap(([os, cpus]) => cpus.map(cpu => archiveName(os, cpu)));
-  files.push(`${product}-${metadata.version}-WoW-Addon.zip`);
   const entries = [];
   for (const file of files) {
     const digest = createHash('sha256');
@@ -46,6 +45,32 @@ async function copyGuides(destination) {
   await cp(path.join(root, 'LICENSE'), path.join(destination, 'LICENSE-Goblinworks.txt'));
   await cp(path.join(root, 'README.md'), path.join(destination, 'README.md'));
   await cp(path.join(root, 'docs'), path.join(destination, 'docs'), {recursive: true});
+}
+
+async function copyReleaseExtras(destination, source) {
+  const docs = path.join(destination, 'docs');
+  const startGuide = path.join(source, 'docs', 'START-HERE.txt');
+  await cp(path.join(source, 'docs'), docs, {recursive: true, filter: file => file !== startGuide});
+  await cp(path.join(source, 'LICENSE-Goblinworks.txt'), path.join(docs, 'LICENSE-Goblinworks.txt'));
+  await cp(startGuide, path.join(destination, 'START-HERE.txt'));
+  await cp(path.join(source, 'addon', product), path.join(destination, 'WoW Addon', product), {recursive: true});
+}
+
+// Read the actual extracted archive, including the copy the desktop installer uses.
+async function verifyBundledAddon() {
+  const {extractFile} = await import('@electron/asar');
+  const {app, folder} = locations();
+  const besideApp = platform === 'darwin' ? folder : app;
+  const resources = platform === 'darwin' ? path.join(app, 'Contents', 'Resources') : path.join(app, 'resources');
+  await access(path.join(besideApp, 'START-HERE.txt'));
+  for (const name of [product + '.toc', product + '.lua', 'Snapshot.lua', 'LICENSE.txt']) {
+    const relative = path.join('addon', product, name);
+    const inside = extractFile(path.join(resources, 'app.asar'), relative);
+    const manual = await readFile(path.join(besideApp, 'WoW Addon', product, name));
+    if (!manual.equals(inside) || !manual.equals(await readFile(path.join(root, relative)))) {
+      throw new Error('The bundled WoW addon differs from its release source: ' + name);
+    }
+  }
 }
 
 async function build() {
@@ -89,11 +114,11 @@ async function build() {
       run('/usr/bin/xattr', ['-cr', bundle]);
       run('/usr/bin/codesign', ['--force', '--deep', '--sign', '-', bundle]);
       run('/usr/bin/codesign', ['--verify', '--deep', '--strict', bundle]);
-      await copyGuides(layout);
+      await copyReleaseExtras(layout, source);
       run('/usr/bin/ditto', ['-c', '-k', '--norsrc', '--noextattr', layout, tempArchive]);
     } else {
       await rename(packed, bundle);
-      await copyGuides(bundle);
+      await copyReleaseExtras(bundle, source);
       // Current Windows and macOS both ship bsdtar with ZIP support.
       run(process.platform === 'win32' ? 'tar.exe' : 'tar', ['-a', '-cf', tempArchive, '-C', layout, product]);
     }
@@ -103,6 +128,7 @@ async function build() {
     // top-level folder layout and macOS framework symlinks.
     if (platform === 'darwin') run('/usr/bin/ditto', ['-x', '-k', tempArchive, folder]);
     else run(process.platform === 'win32' ? 'tar.exe' : 'tar', ['-xf', tempArchive, '-C', folder]);
+    await verifyBundledAddon();
     await rename(tempArchive, zip);
     console.log(`Built ${zip}`);
   } finally {
@@ -113,6 +139,7 @@ async function build() {
 async function smoke() {
   const {executable} = locations();
   await access(executable);
+  await verifyBundledAddon();
   if (platform !== process.platform) throw new Error('Run the smoke test on the packaged operating system.');
   run(executable, ['--smoke-test'], {timeout: 120000, windowsHide: true});
 }
