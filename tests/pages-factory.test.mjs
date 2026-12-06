@@ -24,7 +24,7 @@ test('the Pages build runs shared character and recipe commands against the curr
   });
   await buildWebFactory(dir);
   const model=module=>import(pathToFileURL(join(dir,'factory/model',module)).href);
-  const {applyChange}=await model('commands.mjs'),{validateFactory,emptyFactory}=await model('validation.mjs');
+  const {applyChange}=await model('commands.js'),{validateFactory,emptyFactory}=await model('validation.js');
   const doc=emptyFactory(),catalog={recipes:[],items:{}};
   await applyChange(doc,'saveCharacter',{character:{account:'Player',name:'Test',realm:'Home',region:'EU',ruleset:'PvP',faction:'Alliance'}},catalog);
   await applyChange(doc,'setOwnership',{id:doc.characters[0].id,recipeIds:['Cooking:2538'],state:'learned'},catalog);
