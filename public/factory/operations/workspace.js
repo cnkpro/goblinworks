@@ -1,3 +1,4 @@
+import {profileStorage} from '../../platform.js';
 import {escape as h} from '../view.js';
 import {auctionHouses} from '../eligibility.js';
 import {scheduleFactory} from './scheduler.js';
@@ -37,7 +38,7 @@ export function operationsWorkspace(host,{doc,catalog,feed,state,selected,change
   const routeBar='<nav class="factory-nav ops-nav" aria-label="Operations views">'+panels.map(([key,title])=>'<a href="'+url(key)+'"'+(key===panel?' aria-current="page"':'')+'>'+h(title)+'</a>').join('')+'</nav>';
   if(!catalog){host.innerHTML=routeBar+empty(feed.error||'Loading manufacturing catalog…');return;}
   let suggestions,body,overheads={};
-  try{overheads=JSON.parse(localStorage.getItem('goblinworks:craft-overheads'))||{};}catch{}
+  try{overheads=JSON.parse(profileStorage.getItem('goblinworks:craft-overheads'))||{};}catch{}
   const savedSettings={...settings,protectedCopper:settings.protectedCopper??0},skipped=state.dismissed??=new Set();
   if(panel==='availability')body=playWindows(settings);
   else if(panel==='orders')body=ordersView(ctx,params);

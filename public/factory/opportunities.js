@@ -1,3 +1,4 @@
+import {profileStorage} from '../platform.js';
 import {priceRecipe} from '../production.js';
 import {snapshotLabel,basisLabel} from '../provenance.js';
 import {coins} from '../detail.js';
@@ -48,7 +49,7 @@ export function paintOpportunities(host,{character,catalog,market,pending,feedEr
   for(const id of ['op-house','op-basis'])host.querySelector('#'+id).onchange=()=>updateMarket(host.querySelector('#op-house').value,host.querySelector('#op-basis').value);
   if(!catalog){host.insertAdjacentHTML('beforeend','<p class="fx-empty">Loading manufacturing catalog…</p>');return;}
   let overheads={};
-  try {overheads=JSON.parse(localStorage.getItem('goblinworks:craft-overheads'))||{};} catch {}
+  try {overheads=JSON.parse(profileStorage.getItem('goblinworks:craft-overheads'))||{};} catch {}
   const result=characterOpportunities(character,catalog,market,{basis,overheads});
   const blocked=result.profitable.filter(x=>x.eligibility.eligible!==true);
   const counts=[['Learned in catalog',result.known.length],['Profitable learned recipes',market?result.profitable.length:'—'],['Eligible profitable recipes',market?result.eligible.length:'—']];

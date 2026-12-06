@@ -1,3 +1,4 @@
+import {profileStorage} from './platform.js';
 import {priceRecipe,ingredientQuote,saleQuote} from './production.js';
 import {sameStockMarket} from './factory/stock.js';
 import {allocateRequirements} from './factory/warehouse.js';
@@ -53,7 +54,7 @@ function optionsFor(catalog){
 }
 export function readPlan() {
   try {
-    const raw=JSON.parse(localStorage.getItem(storageKey))||{};
+    const raw=JSON.parse(profileStorage.getItem(storageKey))||{};
     const dict=value=>value && typeof value==='object'&&!Array.isArray(value)?value:{};
     return {approval:typeof raw.approval==='string'?raw.approval:null, name:typeof raw.name==='string'?raw.name:'',saved:dict(raw.saved),lines:dict(raw.lines), stock:dict(raw.stock), methods:dict(raw.methods), assignments:dict(raw.assignments)};
   } catch {return {lines:{},stock:{},methods:{},assignments:{},saved:{},approval:null,name:''};}
@@ -299,7 +300,7 @@ export function createProductionPlan(host,{onChange=()=>{},onDepth=()=>{},reques
   }});
   const chain=createChainView(host,{changeFactory,refresh:()=>render()});
   function persist(){
-    try{localStorage.setItem(storageKey,JSON.stringify(state));}
+    try{profileStorage.setItem(storageKey,JSON.stringify(state));}
     catch {notice='Local storage is unavailable. This plan is available until you quit.';}
   }
   function size(){return Object.values(state.lines).filter(n=>count(n,maxCrafts)&&n>0).length;}
@@ -380,7 +381,7 @@ export function createProductionPlan(host,{onChange=()=>{},onDepth=()=>{},reques
     deferred=false;
     if(chain.active){
       let overheads={};
-      try{overheads=JSON.parse(localStorage.getItem('goblinworks:craft-overheads'))||{};}catch{}
+      try{overheads=JSON.parse(profileStorage.getItem('goblinworks:craft-overheads'))||{};}catch{}
       chain.render({catalog,market,book:market?depth.book(market):null,basis,compact:state,doc:getFactory(),overheads});
       checkDepth();return;
     }
@@ -396,7 +397,7 @@ export function createProductionPlan(host,{onChange=()=>{},onDepth=()=>{},reques
       host.innerHTML=header+'<p class="pl-empty">'+escapeText(context||text)+'</p>'+(context?'<p>'+text+'</p>':'')+reservationPanel()+'<p class="pl-notice" aria-live="polite">'+escapeText(notice)+'</p>';return;
     }
     let overheads={};
-    try{overheads=JSON.parse(localStorage.getItem('goblinworks:craft-overheads'))||{};}catch{}
+    try{overheads=JSON.parse(profileStorage.getItem('goblinworks:craft-overheads'))||{};}catch{}
     const book=depth.book(market);
     const doc=getFactory();renderedRevision=doc.revision;
     value=calculateWarehousePlan({...state,overheads},catalog,book,basis,doc,lookup);

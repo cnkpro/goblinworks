@@ -1,4 +1,4 @@
-import {isWeb} from './platform.js';
+import {isWeb,profileStorage} from './platform.js';
 import {setupAddon} from './addon.js';
 import {parseReport} from './data.js';
 import {renderDetail, picture, coins, figures} from './detail.js';
@@ -24,10 +24,10 @@ const scopeLabels = {
 const defaults = {region:'EU',ruleset:'PvP',house:'Alliance',profession:'*',basis:'recent',status:'profitable',sort:'profit',crafts:1};
 const pageSize = 12;
 const read = (key, fallback, prefix='goblinworks:') => {
-  try { return JSON.parse(localStorage.getItem(prefix+key)) ?? fallback; } catch { return fallback; }
+  try { return JSON.parse(profileStorage.getItem(prefix+key)) ?? fallback; } catch { return fallback; }
 };
 function persist(key,value) {
-  try { localStorage.setItem('goblinworks:'+key,JSON.stringify(value)); }
+  try { profileStorage.setItem('goblinworks:'+key,JSON.stringify(value)); }
   catch { announce('Local storage is unavailable. Changes apply until you quit.'); }
 }
 function announce(message) { $('alert').textContent=message; $('alert').hidden=!message; }

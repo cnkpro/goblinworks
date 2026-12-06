@@ -1,5 +1,7 @@
+import {profileStorageKey} from '../platform.js';
+
 let opening;
-const name='goblinworks-factory:'+new URL('../',import.meta.url).pathname;
+const name=profileStorageKey('goblinworks-factory:'+new URL('../',import.meta.url).pathname);
 const storeName='profile';
 
 function database() {
