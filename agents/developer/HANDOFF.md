@@ -47,7 +47,7 @@ npm start -- --smoke-test
 
 For market defects, `node --test tests/market-service.test.mjs tests/market-depth.test.mjs tests/pages-markets.test.mjs tests/web-market-feed.test.mjs tests/planner-regression.test.mjs` covers matching, depth and repricing. For persistence and scheduling, run the relevant factory and Pages suites identified in the [QA test policy](../qa/TEST_POLICY.md). The [data runbook](../game-data/RUNBOOK.md) gives the build-specific catalog checks.
 
-To reproduce the public site locally from live public feeds, build a fresh artifact and serve its project URL. The network-dependent publisher needs a reachable price or sales source on its first run.
+To reproduce the public site locally from live public feeds, build a fresh artifact and serve its project URL. With no saved books, at least one house needs a current, valid sales overview to seed a labeled preview. A full book also needs verified listings for the same house and timestamp. The publisher stops if no house has a usable book.
 
 ```sh
 gw_preview=$(mktemp -d)
