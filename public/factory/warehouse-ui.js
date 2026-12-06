@@ -1,3 +1,4 @@
+import {profileStorage} from '../platform.js';
 import {sameStockMarket} from './stock.js';
 import {auctionHouses} from './eligibility.js';
 import {availableStock, classifyItem, createWarehouseIndex, reverseOpportunities, valueInventory} from './warehouse.js';
@@ -86,7 +87,7 @@ export function warehouseWorkspace(host,{doc,catalog,feed,state,selectedId,chang
     const candidates=people.filter(c=>sameStockMarket(c,entry.market));
     const craft=candidates.find(c=>c.id===state.crafter)||candidates.find(c=>c.id===entry.characterId)||candidates[0];
     const market=bookFor(craft,feed.markets);
-    let overheads={};try{overheads=JSON.parse(localStorage.getItem('goblinworks:craft-overheads'))||{};}catch{}
+    let overheads={};try{overheads=JSON.parse(profileStorage.getItem('goblinworks:craft-overheads'))||{};}catch{}
     const matchingId=craft&&[...auctionHouses].find(([,v])=>v[0]===craft.ruleset&&v[1]===craft.faction)?.[0];
     const quoteBook=market||(craft&&{region:craft.region,house_id:matchingId,items:{},snapshot_utc:null});
     const results=index&&craft?reverseOpportunities({itemId:entry.itemId,character:craft,doc,catalog,market:quoteBook,index,basis:state.basis,overheads}):[];

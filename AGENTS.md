@@ -13,7 +13,7 @@ Alpha 1.5 is feature-frozen. Beta 1 is the next stabilization milestone. Fixes, 
 
 - `main` is the production source, including the code used by the scheduled price publisher. GitHub requires a PR and a passing `test` check to update this branch. Record the product owner’s release approval in the release issue. Hourly market refreshes and delayed-house retries continue independently of candidate work.
 - `develop` is the shared integration branch. Start issue branches from `origin/develop` and explicitly target `develop` in ordinary PRs (`gh pr create --base develop`). Each agent edits only its own worktree. The lead merges accepted candidate work here.
-- QA stages an exact candidate SHA using the [local web preview or native branch builds](agents/developer/HANDOFF.md#test-and-reproduce). Record the tested SHA in the release issue. The lead opens a promotion PR to `main` from that commit. Any additional code or catalog changes require an affected-path retest and owner approval before shipping. Keep GitHub release tags for owner-approved commits on `main`.
+- QA tests the commit shown on the [shared staging site](https://cnkpro.github.io/goblinworks-staging/), or uses the [local web preview or native branch builds](agents/developer/HANDOFF.md#test-and-reproduce). Record the tested SHA in the release issue. The lead opens a promotion PR to `main` from that commit. Any additional code or catalog changes require an affected-path retest and owner approval before shipping. Keep GitHub release tags for owner-approved commits on `main`.
 
 ## Working together
 

@@ -1,3 +1,4 @@
+import {profileStorage} from '../platform.js';
 import {valueInventoryGroup} from './warehouse.js';
 import {coins} from '../detail.js';
 import {utc} from '../provenance.js';
@@ -11,7 +12,7 @@ const safeSum = values => {
   return values.every(Number.isSafeInteger)&&Number.isSafeInteger(total)?total:null;
 };
 const money = copper=>copper===null?'Unknown':coins(copper);
-function loadLocal(key,fallback){try{return JSON.parse(localStorage.getItem('goblinworks:'+key))??fallback;}catch{return fallback;}}
+function loadLocal(key,fallback){try{return JSON.parse(profileStorage.getItem('goblinworks:'+key))??fallback;}catch{return fallback;}}
 export function dashboardNumbers(doc,catalog,feed,{basis='recent',overheads={},plan,scope,now=Date.now()}={}) {
   const characters=doc.characters.filter(c=>!c.archived), budget=characters.filter(c=>Number.isSafeInteger(c.goldCopper));
   const eligible=new Set(),known=new Set(), cooldowns=[],missingBooks=new Set(),groups=new Map();

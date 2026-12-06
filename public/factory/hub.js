@@ -1,3 +1,4 @@
+import {profileStorage} from '../platform.js';
 import {operationsWorkspace,operationsOverview} from './operations/workspace.js';
 import {setupSync} from './sync-ui.js';
 import {warehouseWorkspace} from './warehouse-ui.js';
@@ -21,8 +22,8 @@ const section=()=>{const name=location.hash.slice(1).split(/[/?]/)[0];return sec
 for(const el of document.querySelectorAll('[data-icon]'))el.innerHTML=icon(el.dataset.icon);
 let selectedId,house,basis,marketState={catalog:null,markets:[],status:null};
 try {
-  selectedId=localStorage.getItem('goblinworks:factory-character');
-  const pref=JSON.parse(localStorage.getItem('goblinworks:preferences'));
+  selectedId=profileStorage.getItem('goblinworks:factory-character');
+  const pref=JSON.parse(profileStorage.getItem('goblinworks:preferences'));
   basis=pref?.basis==='ask'?'ask':'recent';
 } catch {basis='recent';}
 let ready=false, editingRecipes=false, showArchived=false;
@@ -32,7 +33,7 @@ const message=text=>{$('factory-message').textContent=text;};
 function showError(text='') {$('factory-error').textContent=text;$('factory-error').hidden=!text;}
 function selectCharacter(c) {
   selectedId=c?.id;
-  try {if(selectedId)localStorage.setItem('goblinworks:factory-character',selectedId);}catch {}
+  try {if(selectedId)profileStorage.setItem('goblinworks:factory-character',selectedId);}catch {}
   if(house!=='Blackwater')house=c?.faction;
 }
 function confirm(title,text,action) {
