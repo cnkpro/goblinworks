@@ -4,7 +4,7 @@
 
 Work inside the game-data worktree. Record the tracking issue, branch, `git rev-parse HEAD`, the catalog’s build, and the release tag you are comparing. Alpha 1.5 desktop shipped as `v1.3.0-alpha.4`. Check the status of the worktree before generating files. The initial Beta 1 audit can be completed without changing either shipped asset.
 
-Use Python 3 for the two standard-library builders. Use Node 22.12 or later for validation; CI uses Node 24. From the repository root, inspect the committed files and run the focused baseline checks:
+Use Python 3 for the two standard-library builders. Use Node 22.12 or later for validation. CI uses Node 24. From the repository root, inspect the committed files and run the focused baseline checks:
 
 ```sh
 git status --short --branch
@@ -33,7 +33,7 @@ Record results in the issue even if a provider is offline. The committed artifac
 
 ## 2. Verify a suspected patch
 
-In the issue, identify the Forever patch or hotfix, its date, the current and proposed build, and affected IDs. Cite the announcement and the field-specific sources from the [source register](SOURCES.md). For player reports, request the build, steps, and a cropped or redacted observation; keep account names, character GUIDs, and full SavedVariables files private.
+In the issue, identify the Forever patch or hotfix, its date, the current and proposed build, and affected IDs. Cite the announcement and the field-specific sources from the [source register](SOURCES.md). For player reports, request the build, steps, and a cropped or redacted observation. Keep account names, character GUIDs, and full SavedVariables files private.
 
 When sources disagree, record each value and build. Check the original ID, the game flavor, units, and any server-side hotfix before proposing a change. Leave unresolved fields unknown and flag the conflict in the issue. A feed omission alone is insufficient to retire a stable recipe identity. Escalate builder or schema defects to the developer. Get the product owner’s Beta 1 scope decision for a proposed change outside the agreed maintenance work.
 
