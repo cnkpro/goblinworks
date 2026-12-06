@@ -1,0 +1,16 @@
+.stage-build {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: baseline;
+  gap: .25rem 1.25rem;
+  padding: .35rem 1rem;
+  background: #302619;
+  color: #ffe4ad;
+  border-bottom: 1px solid #735b36;
+  font: 500 .9rem/1.5 system-ui, sans-serif;
+}
+.stage-build > span { white-space: nowrap; }
+.stage-build a { color: inherit; text-decoration: underline; text-underline-offset: .15em; }
+.stage-build a:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+.stage-build code { font-size: .95em; color: inherit; }
