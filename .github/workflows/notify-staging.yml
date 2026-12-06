@@ -1,0 +1,39 @@
+name: Notify staging of a develop update
+
+on:
+  push:
+    branches: [develop]
+
+permissions: {}
+concurrency:
+  group: notify-staging
+  cancel-in-progress: false
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: staging-notify
+    steps:
+      - name: Send the candidate revision to the staging repository
+        env:
+          STAGING_SIGNAL_KEY: ${{ secrets.STAGING_SIGNAL_KEY }}
+        run: |
+          set -eu
+          umask 077
+          dest=cnkpro/goblinworks-staging
+          tmp=$(mktemp -d "$RUNNER_TEMP/staging-notify.XXXXXX")
+          printf '%s\n' "$STAGING_SIGNAL_KEY" > "$tmp/id"
+          unset STAGING_SIGNAL_KEY
+          # GitHub's published Ed25519 host key, also listed at https://api.github.com/meta.
+          printf '%s\n' 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > "$tmp/hosts"
+          export GIT_SSH_COMMAND="ssh -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$tmp/hosts -i $tmp/id"
+          git clone --quiet --depth=1 --branch main "https://github.com/$dest.git" "$tmp/host"
+          cd "$tmp/host"
+          git config user.name 'Goblinworks staging publisher'
+          git config user.email 'github-actions[bot]@users.noreply.github.com'
+          printf '%s\n' "$GITHUB_SHA" > requested-revision
+          git add -- requested-revision
+          if git diff --cached --quiet; then exit 0; fi
+          git commit --quiet -m "Preview develop at ${GITHUB_SHA:0:12}"
+          git push "git@github.com:$dest.git" HEAD:refs/heads/main
