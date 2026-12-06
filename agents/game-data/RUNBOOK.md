@@ -53,7 +53,7 @@ A fresh fetch of an unversioned feed may differ from the shipped file. Re-run th
 
 ## 4. Validate and hand off
 
-Only on an agreed correction branch, copy the reviewed candidates to the matching tracked files so tests exercise them. Keep the launch catalog on `main` until the PR is reviewed. If a build pin or generator needs a code change, coordinate it with the developer in the linked issue.
+Only on an agreed correction branch, copy the reviewed candidates to the matching tracked files so tests exercise them. Target `develop` for the data PR. The launch catalog on `main` changes only through an owner-approved production promotion. If a build pin or generator needs a code change, coordinate it with the developer in the linked issue.
 
 ```sh
 cp "$GW_STAGE/catalog.json" public/assets/catalog.json
