@@ -1,3 +1,4 @@
+import {isWeb} from './platform.js';
 import {setupAddon} from './addon.js';
 import {parseReport} from './data.js';
 import {renderDetail, picture, coins, figures} from './detail.js';
@@ -120,12 +121,13 @@ function handleFactoryLink() {
   navigate('plan',requested,true);
 }
 const plan=createProductionPlan($('plan-host'),{
+  request:isWeb ? (await import('./web-depth.js')).createWebDepthRequest() : undefined,
   getCharacters:()=>factoryClient.data.characters,getFactory:()=>factoryClient.data,changeFactory:(action,payload,revision)=>factoryClient.change(action,payload,revision),
   onChange:()=>{$('plan-count').textContent=fmt.format(plan.count());},
   onDepth:market=>{if(view!=='plan' && !imported && feedState.markets.includes(market) && matches(market,currentScope()))reprice();}
 });
 const currentScope=()=>Object.fromEntries(scopeIds.map(id=>[id,$(id).value]));
-const addon = setupAddon({houses,overheads,currentMarket:()=>{
+const addon = isWeb ? null : setupAddon({houses,overheads,currentMarket:()=>{
   const scope=currentScope();
   const match=[...houses].find(([,labels])=>labels[0]===scope.ruleset && labels[1]===scope.house);
   return {region:scope.region==='NA'?'NA':'EU',houseId:match?.[0]??110,basis:$('basis').value};
@@ -170,7 +172,7 @@ function sourceInfo() {
   const {catalog,status,error,loading}=feedState;
   const scanning=Boolean(status?.refreshing);
   $('refresh-prices').disabled=scanning;
-  $('refresh-prices').textContent=scanning?'Checking prices…':'Refresh prices now';
+  $('refresh-prices').textContent=scanning?'Checking prices…':isWeb?'Check published prices':'Refresh prices now';
   const scope=currentScope();
   const snapshots=imported ? imported.rows.filter(m=>matches(m,scope)) : selectedMarkets();
   const timestamps=[...new Set(snapshots.map(m=>Date.parse(m.snapshot_utc)).filter(Number.isFinite))].sort((a,b)=>a-b);
@@ -181,7 +183,7 @@ function sourceInfo() {
   $('refresh-mode').textContent=imported?'Imported CSV':'Hourly updates';
   $('source-current').textContent=imported ? imported.name+' · Cooking report · Build '+imported.build : catalog ? 'Manufacturing catalog · '+fmt.format(catalog.recipes.length)+' recipes · Build '+catalog.build : 'Connecting to the manufacturing catalog.';
   const allPending=(status?.markets||[]).filter(m=>m.pending).map(m=>[m.region,...(houses.get(Number(m.house_id))||[m.house_id])].join(' '));
-  $('last-check').textContent=[status?.checked_at?'Last local check · '+utc(status.checked_at)+'.':'',allPending.length?'Houses awaiting a matched snapshot · '+allPending.join(', ')+'.':''].filter(Boolean).join(' ');
+  $('last-check').textContent=[status?.checked_at?(isWeb?'Last feed check · ':'Last local check · ')+utc(status.checked_at)+'.':'',allPending.length?'Houses awaiting a matched snapshot · '+allPending.join(', ')+'.':''].filter(Boolean).join(' ');
   let note='';
   if (imported) note='Viewing '+imported.name+' for this visit. Batch quantities come from the file.';
   else if (error) note=error;
@@ -372,7 +374,7 @@ function detail() {
     onOverhead:imported||!recipe?null:copper=>{
       if (copper>0) overheads[recipe.id]=copper;else delete overheads[recipe.id];
       persist('craft-overheads',overheads);cache=new WeakMap();reprice();
-      addon.updateOverheads().catch(error=>announce('Could not update addon crafting costs. '+error.message));
+      addon?.updateOverheads().catch(error=>announce('Could not update addon crafting costs. '+error.message));
     },
     onTime:imported||!recipe?null:seconds=>{
       if (seconds===null) delete overrides[recipe.id]; else overrides[recipe.id]=seconds;
@@ -535,6 +537,12 @@ $('download-report').onclick=e=>{
 $('refresh-prices').onclick=async()=>{
   const button=$('refresh-prices'), feedback=$('refresh-feedback');
   button.disabled=true;feedback.textContent='';
+  if (isWeb) {
+    await feed.refresh();
+    feedback.textContent=feedState.error || 'Checked the published auction snapshots.';
+    button.disabled=false;
+    return;
+  }
   try {
     const response=await fetch('/api/v2/refresh',{method:'POST'});
     if (!response.ok) throw new Error();

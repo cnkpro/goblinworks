@@ -1,4 +1,4 @@
-// The renderer only exchanges validated documents and commands with the local app.
+// Both platforms expose the same validated factory commands to the renderer.
 export function createFactoryClient(request = (...args) => fetch(...args)) {
   const listeners = new Set();
   let pendingRead, pendingCheck;
@@ -57,4 +57,8 @@ export function createFactoryClient(request = (...args) => fetch(...args)) {
   }
   return client;
 }
-export const factoryClient = createFactoryClient();
+const web=globalThis.document?.documentElement?.dataset.platform==='web';
+export const factoryClient = createFactoryClient(web?async(...args)=>{
+  const {browserFactoryRequest}=await import('./browser-storage.js');
+  return browserFactoryRequest(...args);
+}:undefined);

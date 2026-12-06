@@ -1,5 +1,5 @@
 // Cache richer price levels under the same snapshot used for the rest of the plan.
-export function createPlanDepth({request=(...args)=>fetch(...args),now=Date.now,onChange=()=>{}}={}) {
+export function createPlanDepth({request=url=>fetch(url),now=Date.now,onChange=()=>{}}={}) {
   const houses=new Map();
   function entryFor(market) {
     const key=market.region+':'+market.house_id;
@@ -39,7 +39,7 @@ export function createPlanDepth({request=(...args)=>fetch(...args),now=Date.now,
     (async()=>{
       let improved=false;
       try{
-        const response=await request(url);
+        const response=await request(url,market);
         if(!response.ok)return;
         const {items}=await response.json();
         for(const id of ids) {

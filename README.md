@@ -1,8 +1,10 @@
 # Goblinworks
 
-Goblinworks shows the estimated auction profit of a recipe right in **WoW Forever**. The desktop app gets current prices, and the included addon puts the numbers in your profession window and recipe tooltips.
+Goblinworks helps you find profitable WoW Forever crafts and plan what to buy or make. Use it in your browser, or install the desktop app and its included addon to see estimates in your profession window and recipe tooltips.
 
-**[Download Goblinworks for Mac or Windows](https://cnkpro.github.io/goblinworks/)**
+**[Open Goblinworks or download the desktop app + addon](https://cnkpro.github.io/goblinworks/)**
+
+Choose **Open web app**, pick an auction house and profession, and select a recipe to see its ingredient costs and expected profit. Star a recipe to save it or choose **Add to production plan** for a shopping list. The web app opens without an account. Favorites, draft plans and manually entered factory records stay in your browser profile. Factory export and import let you move your factory records between devices. The desktop app connects to the game for automatic character imports and in-game prices. [Browser guide](https://cnkpro.github.io/goblinworks/app/guide.html)
 
 The current alpha bundles the desktop app and WoW addon in one download. Install it once to receive future fixes from GitHub. If you already use version 1.0.0 or alpha.1–alpha.3, quit the old app and replace it once to enable automatic updates. [Latest release notes and checksums](https://github.com/cnkpro/goblinworks/releases/latest)
 
@@ -39,6 +41,8 @@ A tooltip quotes one craft, including its whole output and the extra crafting co
 You can browse other houses in the desktop explorer while your addon keeps its own market. To change it, open **WoW addon**, change the selection, click **Save market**, and type `/reload` in WoW. The [tutorial](docs/TUTORIAL.md) also covers manual installation from the bundled files.
 
 ## Automatic price updates
+
+For the public web app, GitHub Actions checks every house hourly and schedules retries for delayed houses at five-minute intervals. This runs even when everyone’s browser is closed. An open dashboard picks up each published snapshot automatically. Use the displayed timestamps to check freshness. GitHub may delay scheduled jobs and disables schedules in public repositories after 60 days without repository activity. Maintainers can run or re-enable the publisher from the Actions tab. [Market publisher](https://github.com/cnkpro/goblinworks/actions/workflows/download-page.yml) · [GitHub schedule behavior](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)
 
 At first launch Goblinworks downloads the current feeds. While it runs, it checks all houses hourly and retries pending houses about every five minutes. Each house updates independently when its price and sales timestamps match. Until then the app keeps its previous matched book. A house awaiting its first match can show a labeled preview with limited quantities.
 

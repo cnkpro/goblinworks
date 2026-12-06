@@ -11,9 +11,9 @@ const sections = source.trim().split(/\n\s*\n/).map(block => {
 });
 const html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Getting started · Goblinworks</title><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/tutorial.css"></head>
-<body><main class="guide"><nav aria-label="Market navigation"><a href="/">← Back to Goblinworks</a></nav>
+<title>Getting started · Goblinworks</title><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="tutorial.css"></head>
+<body><main class="guide"><nav aria-label="Market navigation"><a href="./">← Back to Goblinworks</a></nav>
 ${sections.join('\n')}
-<p><a href="/">Return to the market explorer</a></p></main></body></html>
+<p><a href="./">Return to the market explorer</a></p></main></body></html>
 `;
 await writeFile(new URL('../public/tutorial.html',import.meta.url), html);

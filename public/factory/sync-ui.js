@@ -3,6 +3,11 @@ import {utc} from '../provenance.js';
 
 export function setupSync(client) {
   const $=id=>document.getElementById(id);
+  if(document.documentElement.dataset.platform==='web'){
+    $('open-sync').hidden=true;
+    $('data-dialog').querySelector('#data-title + p').textContent='Your factory is saved in this browser on this device. Export the JSON file to back it up or move it between the web and desktop apps. The desktop app can sync your characters directly from WoW.';
+    return;
+  }
   const dialog=$('sync-dialog'),host=$('sync-details');
   let timer,busy=false,sequence=0,previous='';
   function draw(status) {

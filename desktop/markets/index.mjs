@@ -21,7 +21,7 @@ function initial(region, id) {
   };
 }
 
-function validCache(record, region, id) {
+export function validCache(record, region, id) {
   const { state, market, fullCheck } = record || {};
   if (state?.region !== region || state.house_id !== id || !Number.isSafeInteger(fullCheck) || fullCheck < 0
     || typeof state.pending !== 'boolean') return false;
@@ -182,13 +182,15 @@ export function createMarketService({ dataDir, catalog, fetchImpl = globalThis.f
     }
     return inFlight;
   }
-  async function checkDue() {
-    await load();
-    if (!started || inFlight) return;
+  async function runDue() {
     const time = now(), records = [...all.values()];
     if (records.some(r => !r.fullCheck || time - r.fullCheck >= HOUR || time < r.fullCheck || r.fullCatalog !== catalogHash)) {
       await run('full');
     } else if (records.some(r => due(r, 'retry', time))) await run('retry');
+  }
+  async function checkDue() {
+    await load();
+    if (started && !inFlight) await runDue();
   }
   function automatic() {
     checkDue().catch(error => { writeError = 'Automatic check failed. ' + error.message; notify(); });
@@ -220,6 +222,12 @@ export function createMarketService({ dataDir, catalog, fetchImpl = globalThis.f
       if (current === generation) await run('full');
       return report();
     },
-    checkDue
+    checkDue,
+    async refreshDue() {
+      const current = generation;
+      await load();
+      if (inFlight) await inFlight;
+      if (current === generation) await runDue();
+    }
   };
 }

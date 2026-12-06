@@ -1,9 +1,8 @@
 import { createHash } from 'node:crypto';
+import {SALES_URL, HOUSES, REGIONS} from '../../public/market-sources.js';
 
 export const PRICE_URL = 'https://github.com/RuslanMunasipov/quest-murder-prices/releases/download/current';
-export const SALES_URL = 'https://auctionhouse.tk.gg/api';
-export const HOUSES = [110, 113, 116, 111, 114, 117, 119, 120, 121, 123, 124, 125];
-export const REGIONS = { EU: 'eu', NA: 'us' };
+export {SALES_URL, HOUSES, REGIONS};
 export const marketKey = (region, id) => region + '-' + id;
 export const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 const positive = n => Number.isSafeInteger(n) && n > 0;

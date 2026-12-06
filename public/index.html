@@ -12,8 +12,8 @@
 <a class="skip" href="#results">Skip to recipes</a>
 <header class="mast"><div class="mast-inner">
 <a class="brand" href="#explorer" aria-label="Goblinworks market explorer"><img src="assets/mark.svg" width="38" height="38" alt=""><span>Goblinworks</span></a>
-<nav aria-label="Main"><button class="nav-tab active" id="explorer-nav" aria-current="page"><i data-icon="list"></i>Market explorer</button><button class="nav-tab" id="watch-nav"><i data-icon="star"></i>Favorites <span id="watch-count">0</span></button><button class="nav-tab" id="plan-nav"><i data-icon="plan"></i>Production plan <span id="plan-count">0</span></button><a class="nav-tab factory-link" href="/factory.html">My Factory</a></nav>
-<div class="mast-actions"><button class="import-btn" id="open-addon" aria-haspopup="dialog"><i data-icon="hammer"></i>WoW addon</button><button class="import-btn" id="updates"><i data-icon="clock"></i><span>Data updates</span></button></div></div></header>
+<nav aria-label="Main"><button class="nav-tab active" id="explorer-nav" aria-current="page"><i data-icon="list"></i>Market explorer</button><button class="nav-tab" id="watch-nav"><i data-icon="star"></i>Favorites <span id="watch-count">0</span></button><button class="nav-tab" id="plan-nav"><i data-icon="plan"></i>Production plan <span id="plan-count">0</span></button><a class="nav-tab factory-link" href="factory.html">My Factory</a></nav>
+<div class="mast-actions"><a class="import-btn web-only desktop-download" href="../#downloads">Desktop + addon</a><button class="import-btn desktop-only" id="open-addon" aria-haspopup="dialog"><i data-icon="hammer"></i>WoW addon</button><button class="import-btn" id="updates" aria-label="Data updates"><i data-icon="clock"></i><span>Data updates</span></button></div></div></header>
 <main class="wrap">
 <section class="hero" aria-labelledby="page-title"><div class="hero-content">
 <div class="kicker"><span class="kicker-line"></span>World of Warcraft Forever</div>
@@ -71,18 +71,19 @@
 </div></dialog>
 <dialog id="method-dialog" aria-labelledby="method-title"><div class="method-body"><button id="close-method" class="dialog-close" aria-label="Close data and calculations"><i data-icon="close"></i></button>
 <h2 id="method-title">Data &amp; calculations</h2>
-<section aria-labelledby="software-heading"><h3 id="software-heading" tabindex="-1">App &amp; addon updates</h3>
+<section class="desktop-only" aria-labelledby="software-heading"><h3 id="software-heading" tabindex="-1">App &amp; addon updates</h3>
 <p id="software-state" role="status">Reading software update status…</p>
 <button id="software-check" type="button" class="subtle-btn" disabled>Check for updates</button>
 <button id="software-restart" type="button" class="subtle-btn" hidden>Restart and update</button></section>
 <p id="source-current"></p>
-<h3>Market updates</h3><p>Goblinworks checks all 24 auction houses hourly while the app runs. Delayed houses retry about every five minutes. Each house updates when its price and sales timestamps agree. A limited-depth preview uses only quantities confirmed by the sales provider.</p><p id="last-check" aria-live="polite"></p><button class="subtle-btn" id="refresh-prices" type="button">Refresh prices now</button><span id="refresh-feedback" role="status"></span>
+<h3>Market updates</h3><p class="web-only">GitHub checks all 24 auction houses hourly, even when your browser is closed. Delayed houses are scheduled for another check about every five minutes. Each house updates independently when its price and sales timestamps match. Until then, its previous matched prices or a labeled limited-depth preview stay visible.</p><p class="desktop-only">Goblinworks checks all 24 auction houses hourly while the app runs. Delayed houses retry about every five minutes. Each house updates when its price and sales timestamps agree. A limited-depth preview uses only quantities confirmed by the sales provider.</p><p id="last-check" aria-live="polite"></p><button class="subtle-btn" id="refresh-prices" type="button">Refresh prices now</button><span id="refresh-feedback" role="status"></span>
 <h3>How profit is calculated</h3><p>Net profit is the sale value of the full batch, minus the auction fee, ingredient purchases and any extra crafting cost. The report assumes the batch sells in one posting.</p>
 <dl><dt>Inferred sales (24h)</dt><dd>Uses the lower of the current ask and the 24-hour mean inferred sale price. The provider estimates volume from listing changes and disappearances. This inferred volume must cover the batch.</dd><dt>Current ask</dt><dd>Values each output unit at the cheapest listed price in the selected house.</dd><dt>Unpriced</dt><dd>Open a recipe to see which listing, ingredient quantity or sales observation is missing.</dd></dl>
 <h3>Gold per hour</h3><p>The hourly rate divides batch profit by crafting time including cooldowns between repeat crafts. The recipe panel also shows active crafting time. Client spell data supplies cast times, and you can enter your measured time. Sourcing materials and waiting for buyers take additional time.</p>
-<p><a href="/tutorial.html">Read the desktop tutorial</a></p>
+<p class="web-only"><a href="guide.html">Web app guide</a></p>
+<p class="desktop-only"><a href="tutorial.html">Read the desktop tutorial</a></p>
 <h3>Sources</h3><p><a href="https://wago.tools/db2/" target="_blank" rel="noopener">WoW client spell data</a>, <a href="https://auctionhouse.tk.gg/data/" target="_blank" rel="noopener">Auction House profession recipes and inferred sales</a>, <a href="https://wowforeverhq.com/professions/cooking/" target="_blank" rel="noopener">Forever HQ cooking records</a> and <a href="https://github.com/RuslanMunasipov/quest-murder-prices" target="_blank" rel="noopener">GitHub auction snapshots</a>.</p>
-<h3>Export or inspect a CSV</h3><p>Export the filtered market results, or open a previous cooking scanner report for comparison. Favorites and production plans are saved on this computer.</p><div class="links"><a id="download-report" download="goblinworks-recipes.csv" href="#">Export filtered results</a><button class="text-btn" id="import"><i data-icon="upload"></i>Open cooking CSV</button><input id="upload" type="file" accept=".csv,text/csv" hidden><a download href="assets/cooking_profit.py">Cooking scanner</a></div>
+<h3>Export or inspect a CSV</h3><p>Export the filtered market results, or open a previous cooking scanner report for comparison. Favorites and production plans are saved locally.</p><div class="links"><a id="download-report" download="goblinworks-recipes.csv" href="#">Export filtered results</a><button class="text-btn" id="import"><i data-icon="upload"></i>Open cooking CSV</button><input id="upload" type="file" accept=".csv,text/csv" hidden><a download href="assets/cooking_profit.py">Cooking scanner</a></div>
 </div></dialog>
 <script type="module" src="app.js"></script>
 <script type="module" src="software.js"></script>

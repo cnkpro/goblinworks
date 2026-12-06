@@ -299,3 +299,6 @@ dialog::backdrop { background:rgba(5,12,8,.78); }
 .pl-reservations input { background:var(--field); color:var(--ink); padding:.4rem; border:1px solid var(--line); border-radius:4px; max-width:100%; }
 .pl-reservations ul { margin:.75rem 0; padding-left:1rem; }
 .pl-reservations li { margin:.4rem 0; }
+
+html:not([data-platform="web"]) .web-only, html[data-platform="web"] .desktop-only { display:none !important; }
+.desktop-download { text-decoration:none; white-space:nowrap; }

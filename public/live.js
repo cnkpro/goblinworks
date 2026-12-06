@@ -1,3 +1,5 @@
+import {isWeb, marketBookUrl, marketStatusUrl} from './platform.js';
+
 const houses = new Map([
   [110,['PvP','Alliance']], [113,['PvP','Horde']], [116,['PvP','Blackwater']],
   [111,['PvE','Alliance']], [114,['PvE','Horde']], [117,['PvE','Blackwater']],
@@ -33,8 +35,8 @@ export function createMarketFeed({onUpdate,onError}) {
     const timeout=setTimeout(()=>controller.abort(),60000);
     try {
       [catalog,status]=await Promise.all([
-        catalog || fetchJSON('/assets/catalog.json',controller.signal),
-        fetchJSON('/api/v2/status',controller.signal)
+        catalog || fetchJSON(new URL('./assets/catalog.json',import.meta.url),controller.signal),
+        fetchJSON(marketStatusUrl(),controller.signal)
       ]);
       if (!Array.isArray(catalog.recipes)||!Array.isArray(status.markets)) throw new Error('Manufacturing data is incomplete.');
       const needed=status.markets.filter(m=>{
@@ -48,7 +50,7 @@ export function createMarketFeed({onUpdate,onError}) {
           const m=needed.shift();
           if (!wanted(m)) continue;
           try {
-            const result=await fetchJSON('/api/v2/markets/'+m.region+'/'+m.house_id,controller.signal);
+            const result=await fetchJSON(marketBookUrl(m),controller.signal);
             if (result.region!==m.region || result.house_id!==m.house_id || !result.items || !houses.has(result.house_id)) {
               throw new Error('Market identity mismatch.');
             }
@@ -72,7 +74,7 @@ export function createMarketFeed({onUpdate,onError}) {
   }
   function visible(){if (!document.hidden) refresh();}
   return {
-    start(){if(active)return;active=true;refresh();timer=setInterval(visible,10_000);document.addEventListener('visibilitychange',visible);window.addEventListener('online',visible);},
+    start(){if(active)return;active=true;refresh();timer=setInterval(visible,isWeb?60_000:10_000);document.addEventListener('visibilitychange',visible);window.addEventListener('online',visible);},
     stop(){active=false;controller?.abort();clearInterval(timer);document.removeEventListener('visibilitychange',visible);window.removeEventListener('online',visible);},
     setScope(next){
       const updated={...any,...next};
