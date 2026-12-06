@@ -60,6 +60,8 @@ The desktop cannot determine every character's unlock, specialization, station a
 
 ## Alpha 1.6 recommendations
 
+These historical proposals are deferred during Beta 1 stabilization. The current scope and outstanding checks are recorded in the [developer handoff](../agents/developer/HANDOFF.md).
+
 1. Index acquisition sources by immutable spell and teaching item. Record a source, build, currency and availability before displaying a training or recipe purchase cost.
 2. Start with two alternatives for one character and profession. Compare prerequisite investment, acquisition price, conservative demand and incremental earnings against already-known recipes. Carry unknown costs and confidence into break-even estimates.
 3. Add a read-only investment preview with explicit assumptions, then link it to the existing chain planner. Test duplicate recipe names, retired sources, already learned recipes, mutually exclusive specializations and constrained auction depth.

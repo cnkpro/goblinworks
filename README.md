@@ -66,6 +66,10 @@ In **My Factory → Warehouse**, select an owned material such as Rugged Leather
 
 After connecting the addon, open a profession and your character bank in WoW. Type `/reload` or log out to save observations. Open the synchronization panel in My Factory and choose the ruleset for each new character. Goblinworks checks for subsequent saved observations once a minute while it runs. You can also enter characters, bags, bank, mail, auctions and warehouse items manually. [Tutorial](docs/TUTORIAL.md) · [Factory release report](docs/FACTORY_REPORT.md) · [Verified game interfaces](docs/FACTORY_ADDON_API.md)
 
+## Maintaining Goblinworks
+
+Alpha 1.5 is feature-frozen as the project prepares for Beta 1. The repository agreement assigns work to Development, QA and Game Data. The engineering handoff records the shipped baselines and open readiness checks. [Repository agreement](AGENTS.md) · [Engineering handoff](agents/developer/HANDOFF.md)
+
 ## Run from source
 
 Use Node.js 24 and npm. From a terminal:
