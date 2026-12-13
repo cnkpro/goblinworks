@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 
 const catalog=JSON.parse(await readFile(new URL('../public/assets/catalog.json',import.meta.url)));
+const recipeItems=JSON.parse(await readFile(new URL('../public/assets/recipe-items.json',import.meta.url)));
 const recipes=new Map(catalog.recipes.map(recipe=>[recipe.id,recipe]));
 const materials=id=>Object.fromEntries(recipes.get(id).materials.map(({item,count})=>[item,count]));
 
@@ -32,6 +33,34 @@ test('factory examples follow real Forever reagent and output relationships',()=
   assert.deepEqual(materials('Tailoring:18560'),{14256:2});
   assert.equal(materials('Tailoring:18445')[recipes.get('Tailoring:18560').output_id],1);
   assert.equal(materials('Leatherworking:19058')[8170],5);
+});
+
+test('Forever launch hotfixes update shopping quantities and reagent identities',()=>{
+  assert.deepEqual(materials('Alchemy:17635'),{8846:20,13423:6,13468:1,8925:1});
+  assert.deepEqual(materials('Alchemy:1250787'),{13463:3,13464:2,8925:1});
+  assert.deepEqual(materials('Tailoring:18405'),{14048:5,8170:2,14341:1});
+  assert.deepEqual(materials('Cooking:1270635'),{2675:1,2678:1});
+  assert.deepEqual(materials('Engineering:1266893'),{2589:1,249409:1});
+  const bomb=recipes.get('Engineering:3950');
+  assert.equal(bomb.quantity,2);
+  assert.equal(bomb.yield_max,4);
+});
+
+test('new ritual recipes resolve their teaching items and reagents without assuming cooldowns',()=>{
+  const recipesBySpell=new Map(catalog.recipes.map(recipe=>[recipe.spell_id,recipe]));
+  for (const [index,output] of [266144,266145,266146,266147,266149,266150].entries()){
+    const spell=1277779+index;
+    const reagent=266138+index;
+    const recipe=recipesBySpell.get(spell);
+    assert.equal(recipeItems[266132+index],spell);
+    assert.equal(recipe.output_id,output);
+    assert.equal(recipe.quantity,1);
+    assert.ok(catalog.items[output]);
+    assert.equal(materials(recipe.id)[reagent],1);
+    assert.equal(catalog.items[reagent].binding,1);
+    assert.equal(recipe.requirements.min_skill,300);
+    assert.equal(recipe.cooldown_seconds,null);
+  }
 });
 
 test('the verified device action and single-unit vendor offers stay separate from ordinary recipe records',()=>{
